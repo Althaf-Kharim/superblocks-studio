@@ -1,0 +1,71 @@
+{
+  "name": "superblocks-studio-mvp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Offline Arduino and ESP32 learning studio for SuperTeacher",
+  "author": "SuperTeacher",
+  "main": "electron/main.cjs",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n WEB,SERVER -c auto \"npm run dev -w @superblocks/web\" \"npm run dev -w @superblocks/server\"",
+    "dev:web": "npm run dev -w @superblocks/web",
+    "dev:server": "npm run dev -w @superblocks/server",
+    "build": "npm run build -w @superblocks/web && npm run build -w @superblocks/server",
+    "verify:activities": "node scripts/verify-activity-corpus.mjs",
+    "verify:arduino-model": "tsx scripts/verify-arduino-model.ts",
+    "verify:product": "node scripts/verify-product-regressions.mjs",
+    "verify:conversion": "npm run verify:arduino-model && npm run verify:activities",
+    "start": "npm run start -w @superblocks/server",
+    "desktop:runtime": "npm install --prefix .desktop-runtime --no-package-lock --omit=dev --ignore-scripts express@5.2.1 cors@2.8.6",
+    "desktop:dev": "npm run build && electron electron/main.cjs",
+    "desktop:package": "npm run desktop:runtime && npm run build && electron-builder --win",
+    "desktop:portable": "npm run desktop:runtime && npm run build && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.3",
+    "electron": "^37.1.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "in.superteacher.superblocks",
+    "productName": "SuperBlocks Studio",
+    "asar": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "apps/web/dist/**/*",
+      "apps/server/dist/**/*",
+      {
+        "from": ".desktop-runtime/node_modules",
+        "to": "apps/server/node_modules"
+      },
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "C:/Users/ACER/AppData/Local/ArduinoCLI/arduino-cli.exe",
+        "to": "tools/arduino-cli.exe"
+      }
+    ],
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "SuperBlocks-Studio-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "portable": {
+      "artifactName": "SuperBlocks-Studio-Portable-${version}-${arch}.${ext}"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
