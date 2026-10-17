@@ -45,6 +45,9 @@ function startLocalServer() {
         bundledArduinoCliPath() ||
         process.env.ARDUINO_CLI_PATH ||
         'arduino-cli',
+      ARDUINO_CONFIG_FILE: app.isPackaged
+        ? path.join(process.resourcesPath, 'tools', 'arduino-cli.yaml')
+        : path.join(__dirname, '..', 'arduino-cli.yaml'),
       SUPERBLOCKS_DIAGNOSTIC_LOG:
         path.join(app.getPath('userData'), 'logs', 'board-detection.log'),
       // Dependencies are bundled beside apps/server/dist, so normal ESM

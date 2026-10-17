@@ -14,6 +14,13 @@ const localArduinoCliPath = path.resolve(
   '../../../tools',
   process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli'
 );
+const localArduinoConfigPath = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../arduino-cli.yaml'
+);
+if (!process.env.ARDUINO_CONFIG_FILE && existsSync(localArduinoConfigPath)) {
+  process.env.ARDUINO_CONFIG_FILE = localArduinoConfigPath;
+}
 const ARDUINO_CLI = process.env.ARDUINO_CLI_PATH ??
   (existsSync(localArduinoCliPath) ? localArduinoCliPath : 'arduino-cli');
 const BOARD_DETECTION_LOG = process.env.SUPERBLOCKS_DIAGNOSTIC_LOG ??

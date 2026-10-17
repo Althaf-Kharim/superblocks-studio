@@ -49,6 +49,10 @@
       {
         "from": "tools/arduino-cli.exe",
         "to": "tools/arduino-cli.exe"
+      },
+      {
+        "from": "arduino-cli.yaml",
+        "to": "tools/arduino-cli.yaml"
       }
     ],
     "win": {
