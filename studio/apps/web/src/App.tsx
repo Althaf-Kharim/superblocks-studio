@@ -2637,20 +2637,24 @@ export default function App() {
     splitPaneWidth,
     setSplitPaneWidth
   ] = useState(() => {
-    try { return Number(window.localStorage.getItem('sb.layout.split') ?? 44); }
+    try { const saved = Number(window.localStorage.getItem('sb.layout.split') ?? 44); return Number.isFinite(saved) ? Math.min(68, Math.max(32, saved)) : 44; }
     catch { return 44; }
   });
   const [dockHeight, setDockHeight] = useState(() => {
-    try { return Number(window.localStorage.getItem('sb.layout.dock') ?? 220); }
+    try { const saved = Number(window.localStorage.getItem('sb.layout.dock') ?? 220); return Number.isFinite(saved) ? Math.min(440, Math.max(130, saved)) : 220; }
     catch { return 220; }
   });
   const [sidebarWidth, setSidebarWidth] = useState(() => {
-    try { return Number(window.localStorage.getItem('sb.layout.sidebar') ?? 316); }
+    try { const saved = Number(window.localStorage.getItem('sb.layout.sidebar') ?? 316); return Number.isFinite(saved) ? Math.min(440, Math.max(230, saved)) : 316; }
     catch { return 316; }
   });
   const [paletteWidth, setPaletteWidth] = useState(() => {
-    try { return Number(window.localStorage.getItem('sb.layout.palette') ?? 220); }
+    try { const saved = Number(window.localStorage.getItem('sb.layout.palette') ?? 220); return Number.isFinite(saved) ? Math.min(350, Math.max(175, saved)) : 220; }
     catch { return 220; }
+  });
+  const [flyoutWidth, setFlyoutWidth] = useState(() => {
+    try { const saved = Number(window.localStorage.getItem('sb.layout.flyout') ?? 280); return Number.isFinite(saved) ? Math.min(380, Math.max(180, saved)) : 280; }
+    catch { return 280; }
   });
   const [
     autosaveAvailable,
@@ -2789,6 +2793,7 @@ export default function App() {
       window.localStorage.setItem('sb.layout.dock', String(dockHeight));
       window.localStorage.setItem('sb.layout.sidebar', String(sidebarWidth));
       window.localStorage.setItem('sb.layout.palette', String(paletteWidth));
+      window.localStorage.setItem('sb.layout.flyout', String(flyoutWidth));
       window.localStorage.setItem('sb.layout.tab', activeTab);
       window.localStorage.setItem('sb.layout.splitMode', editorLayoutMode);
       window.localStorage.setItem('sb.layout.bottomPanel', bottomPanel);
@@ -2797,16 +2802,17 @@ export default function App() {
       window.localStorage.setItem('sb.layout.section', blocksSidebarSection);
       window.localStorage.setItem('sb.layout.sidebarCollapsed', String(blocksSidebarCollapsed));
     } catch { /* Layout preferences are optional. */ }
-  }, [splitPaneWidth, dockHeight, sidebarWidth, paletteWidth, activeTab, editorLayoutMode, bottomPanel, bottomDockCollapsed, inspectorOpen, blocksSidebarSection, blocksSidebarCollapsed]);
+  }, [splitPaneWidth, dockHeight, sidebarWidth, paletteWidth, flyoutWidth, activeTab, editorLayoutMode, bottomPanel, bottomDockCollapsed, inspectorOpen, blocksSidebarSection, blocksSidebarCollapsed]);
   useEffect(() => {
     const resizeToolbox = () => {
       const toolboxDiv = blocklyHost.current?.querySelector<HTMLElement>('.blocklyToolboxDiv');
       if (toolboxDiv) { toolboxDiv.style.width = `${paletteWidth}px`; if (workspaceRef.current) Blockly.svgResize(workspaceRef.current); }
+      applyFlyoutWidth(flyoutWidth);
     };
     resizeToolbox();
     const timer = window.setTimeout(resizeToolbox, 120);
     return () => window.clearTimeout(timer);
-  }, [paletteWidth]);
+  }, [paletteWidth, flyoutWidth]);
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
@@ -7920,6 +7926,31 @@ export default function App() {
     window.addEventListener('pointerup', onUp, { once: true });
   }
 
+  function applyFlyoutWidth(width: number): void {
+    const flyout = workspaceRef.current?.getToolbox()?.getFlyout() as (Blockly.IFlyout & { width_?: number }) | null;
+    if (!flyout) return;
+    flyout.width_ = width;
+    flyout.position();
+    blocklyHost.current?.querySelector<SVGRectElement>('.blocklyFlyoutBackground')?.setAttribute('width', String(width));
+  }
+
+  function resizeFlyoutFromPointer(event: React.PointerEvent<HTMLDivElement>): void {
+    const startX = event.clientX;
+    const startWidth = flyoutWidth;
+    const onMove = (move: PointerEvent) => {
+      const value = Math.min(380, Math.max(180, startWidth + move.clientX - startX));
+      setFlyoutWidth(value);
+      applyFlyoutWidth(value);
+      if (workspaceRef.current) Blockly.svgResize(workspaceRef.current);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+  }
+
   async function uninstallLibrary(
     library: LibraryRequirement
   ): Promise<void> {
@@ -12034,11 +12065,11 @@ export default function App() {
             style={
               isSplitMode
                 ? ({
-                  ['--split-pane-width' as string]:
-                      `${splitPaneWidth}%`
-                  , ['--palette-width' as string]: `${paletteWidth}px`
+                  ['--split-pane-width' as string]: `${splitPaneWidth}%`,
+                  ['--palette-width' as string]: `${paletteWidth}px`,
+                  ['--flyout-width' as string]: `${flyoutWidth}px`
                   } as CSSProperties)
-                : ({ ['--palette-width' as string]: `${paletteWidth}px` } as CSSProperties)
+                : ({ ['--palette-width' as string]: `${paletteWidth}px`, ['--flyout-width' as string]: `${flyoutWidth}px` } as CSSProperties)
             }
           >
             <div
@@ -12054,6 +12085,7 @@ export default function App() {
               ref={blocklyHost}
             />
             {(activeTab === 'blocks' || isSplitMode) ? <div className="layout-resizer palette-resizer" role="separator" aria-label="Resize block palette" aria-orientation="vertical" onPointerDown={resizePaletteFromPointer} onDoubleClick={() => { setPaletteWidth(220); const toolboxDiv = blocklyHost.current?.querySelector<HTMLElement>('.blocklyToolboxDiv'); if (toolboxDiv) toolboxDiv.style.width = '220px'; try { window.localStorage.setItem('sb.layout.palette', '220'); } catch { /* optional */ } }} /> : null}
+            {(activeTab === 'blocks' || isSplitMode) ? <div className="layout-resizer flyout-resizer" role="separator" aria-label="Resize block flyout" aria-orientation="vertical" onPointerDown={resizeFlyoutFromPointer} onDoubleClick={() => { setFlyoutWidth(280); applyFlyoutWidth(280); try { window.localStorage.setItem('sb.layout.flyout', '280'); } catch { /* optional */ } }} /> : null}
             {(activeTab ===
               'blocks' ||
               isSplitMode) &&
