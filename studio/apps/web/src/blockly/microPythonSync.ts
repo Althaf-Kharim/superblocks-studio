@@ -3401,7 +3401,7 @@ function parseStatementList(
       continue;
     }
 
-    if (current.text.trim() === 'pass') {
+    if (current.text.trim() === 'pass' || current.text.trim().startsWith('global ')) {
       index += 1;
       continue;
     }
