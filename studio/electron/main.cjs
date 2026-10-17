@@ -23,13 +23,10 @@ function appPath(...parts) {
 }
 
 function bundledArduinoCliPath() {
-  if (!app.isPackaged) return undefined;
-
-  const cliPath = path.join(
-    process.resourcesPath,
-    'tools',
-    process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli'
-  );
+  const executable = process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli';
+  const cliPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'tools', executable)
+    : path.join(__dirname, '..', 'tools', executable);
   return fs.existsSync(cliPath) ? cliPath : undefined;
 }
 

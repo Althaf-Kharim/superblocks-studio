@@ -47,7 +47,7 @@
     ],
     "extraResources": [
       {
-        "from": "C:/Users/ACER/AppData/Local/ArduinoCLI/arduino-cli.exe",
+        "from": "tools/arduino-cli.exe",
         "to": "tools/arduino-cli.exe"
       }
     ],

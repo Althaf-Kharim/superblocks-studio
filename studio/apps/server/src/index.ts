@@ -1,13 +1,21 @@
 import cors from 'cors';
 import express, { type Request, type Response } from 'express';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 8787);
-const ARDUINO_CLI = process.env.ARDUINO_CLI_PATH ?? 'arduino-cli';
+const localArduinoCliPath = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../tools',
+  process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli'
+);
+const ARDUINO_CLI = process.env.ARDUINO_CLI_PATH ??
+  (existsSync(localArduinoCliPath) ? localArduinoCliPath : 'arduino-cli');
 
 app.use(cors({
   // The desktop editor loads from file:// (Origin: null), while browser
