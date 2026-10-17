@@ -3285,7 +3285,7 @@ export const blocksStudioTheme = Blockly.Theme.defineTheme('superblocks-studio',
   }
 });
 
-export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
+const toolboxBase: Blockly.utils.toolbox.ToolboxDefinition = {
   kind: 'categoryToolbox',
 
   contents: [
@@ -4333,6 +4333,48 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
       ]
     }
   ]
+};
+
+const iotBlockTypes = /^(arduino_blynk_|arduino_wifi_|arduino_http_|arduino_mqtt_|arduino_iot_)/;
+const beginnerBlockOrder = ['arduino_led_builtin', 'arduino_blink_pin', 'arduino_digital_write', 'arduino_digital_read', 'arduino_analog_read', 'arduino_button_pressed'];
+const iotBlocks: Blockly.utils.toolbox.ToolboxItemInfo[] = [];
+const toolboxCategories: Blockly.utils.toolbox.ToolboxItemInfo[] = (toolboxBase.contents ?? []).map((item: any) => {
+  if (item.kind !== 'category' || !Array.isArray(item.contents)) return item;
+  const contents = item.contents.filter((block: Blockly.utils.toolbox.ToolboxItemInfo) => {
+    if (block.kind !== 'block' || !iotBlockTypes.test((block as Blockly.utils.toolbox.BlockInfo).type ?? '')) return true;
+    iotBlocks.push(block);
+    return false;
+  }).sort((a: Blockly.utils.toolbox.ToolboxItemInfo, b: Blockly.utils.toolbox.ToolboxItemInfo) => {
+    const rank = (block: Blockly.utils.toolbox.ToolboxItemInfo) => block.kind === 'block' ? beginnerBlockOrder.indexOf((block as Blockly.utils.toolbox.BlockInfo).type ?? '') : -1;
+    const rankA = rank(a);
+    const rankB = rank(b);
+    return (rankA < 0 ? 99 : rankA) - (rankB < 0 ? 99 : rankB);
+  });
+  return { ...item, contents };
+});
+const beginnerCategoryOrder = ['Input/Output', 'Sensors', 'Control', 'Logic', 'Loops'];
+toolboxCategories.sort((a: any, b: any) => {
+  if (a.kind !== 'category' || b.kind !== 'category') return 0;
+  const nameA = String(a.name ?? '').replace(/^.*?\s/, '');
+  const nameB = String(b.name ?? '').replace(/^.*?\s/, '');
+  const rankA = beginnerCategoryOrder.indexOf(nameA);
+  const rankB = beginnerCategoryOrder.indexOf(nameB);
+  return (rankA < 0 ? 99 : rankA) - (rankB < 0 ? 99 : rankB);
+});
+toolboxCategories.push({
+  kind: 'category',
+  name: 'IoT',
+  colour: CATEGORY_COLORS.communication,
+  contents: iotBlocks,
+  id: undefined,
+  categorystyle: undefined,
+  cssconfig: undefined,
+  hidden: undefined
+});
+
+export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
+  ...toolboxBase,
+  contents: toolboxCategories
 };
 
 const CATEGORY_STYLE_BY_NAME = {

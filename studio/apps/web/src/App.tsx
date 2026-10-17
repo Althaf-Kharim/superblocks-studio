@@ -1714,7 +1714,7 @@ export default function App() {
     try {
       const savedTheme = window.localStorage.getItem('sb.theme');
       if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme;
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      return 'light';
     } catch {
       return 'light';
     }
@@ -2556,7 +2556,10 @@ export default function App() {
     bottomPanel,
     setBottomPanel
   ] = useState<'serial' | 'console'>(
-    'serial'
+    () => {
+      try { return (window.localStorage.getItem('sb.layout.bottomPanel') as 'serial' | 'console') || 'serial'; }
+      catch { return 'serial'; }
+    }
   );
 
   const [dirty, setDirty] =
@@ -2622,9 +2625,10 @@ export default function App() {
   const [
     editorLayoutMode,
     setEditorLayoutMode
-  ] = useState<EditorLayoutMode>(
-    'split'
-  );
+  ] = useState<EditorLayoutMode>(() => {
+    try { return (window.localStorage.getItem('sb.layout.splitMode') as EditorLayoutMode) || 'split'; }
+    catch { return 'split'; }
+  });
   const [
     learningMode,
     setLearningMode
@@ -2632,7 +2636,22 @@ export default function App() {
   const [
     splitPaneWidth,
     setSplitPaneWidth
-  ] = useState(44);
+  ] = useState(() => {
+    try { return Number(window.localStorage.getItem('sb.layout.split') ?? 44); }
+    catch { return 44; }
+  });
+  const [dockHeight, setDockHeight] = useState(() => {
+    try { return Number(window.localStorage.getItem('sb.layout.dock') ?? 220); }
+    catch { return 220; }
+  });
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try { return Number(window.localStorage.getItem('sb.layout.sidebar') ?? 316); }
+    catch { return 316; }
+  });
+  const [paletteWidth, setPaletteWidth] = useState(() => {
+    try { return Number(window.localStorage.getItem('sb.layout.palette') ?? 220); }
+    catch { return 220; }
+  });
   const [
     autosaveAvailable,
     setAutosaveAvailable
@@ -2701,7 +2720,10 @@ export default function App() {
   const [
     activeTab,
     setActiveTab
-  ] = useState<EditorTab>('blocks');
+  ] = useState<EditorTab>(() => {
+    try { return (window.localStorage.getItem('sb.layout.tab') as EditorTab) || 'blocks'; }
+    catch { return 'blocks'; }
+  });
 
   const isCodeTab =
     activeTab !== 'blocks';
@@ -2736,21 +2758,69 @@ export default function App() {
   const [
     inspectorOpen,
     setInspectorOpen
-  ] = useState(false);
+  ] = useState(() => {
+    try { return window.localStorage.getItem('sb.layout.inspector') === 'true'; }
+    catch { return false; }
+  });
   const [
     blocksSidebarSection,
     setBlocksSidebarSection
-  ] = useState<BlocksSidebarSection>(
-    'device'
-  );
+  ] = useState<BlocksSidebarSection>(() => {
+    try { return (window.localStorage.getItem('sb.layout.section') as BlocksSidebarSection) || 'device'; }
+    catch { return 'device'; }
+  });
   const [
     blocksSidebarCollapsed,
     setBlocksSidebarCollapsed
-  ] = useState(false);
+  ] = useState(() => {
+    try { return window.localStorage.getItem('sb.layout.sidebarCollapsed') === 'true'; }
+    catch { return false; }
+  });
   const [
     bottomDockCollapsed,
     setBottomDockCollapsed
-  ] = useState(false);
+  ] = useState(() => {
+    try { return window.localStorage.getItem('sb.layout.bottomOpen') === 'false'; }
+    catch { return false; }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('sb.layout.split', String(splitPaneWidth));
+      window.localStorage.setItem('sb.layout.dock', String(dockHeight));
+      window.localStorage.setItem('sb.layout.sidebar', String(sidebarWidth));
+      window.localStorage.setItem('sb.layout.palette', String(paletteWidth));
+      window.localStorage.setItem('sb.layout.tab', activeTab);
+      window.localStorage.setItem('sb.layout.splitMode', editorLayoutMode);
+      window.localStorage.setItem('sb.layout.bottomPanel', bottomPanel);
+      window.localStorage.setItem('sb.layout.bottomOpen', String(!bottomDockCollapsed));
+      window.localStorage.setItem('sb.layout.inspector', String(inspectorOpen));
+      window.localStorage.setItem('sb.layout.section', blocksSidebarSection);
+      window.localStorage.setItem('sb.layout.sidebarCollapsed', String(blocksSidebarCollapsed));
+    } catch { /* Layout preferences are optional. */ }
+  }, [splitPaneWidth, dockHeight, sidebarWidth, paletteWidth, activeTab, editorLayoutMode, bottomPanel, bottomDockCollapsed, inspectorOpen, blocksSidebarSection, blocksSidebarCollapsed]);
+  useEffect(() => {
+    const resizeToolbox = () => {
+      const toolboxDiv = blocklyHost.current?.querySelector<HTMLElement>('.blocklyToolboxDiv');
+      if (toolboxDiv) { toolboxDiv.style.width = `${paletteWidth}px`; if (workspaceRef.current) Blockly.svgResize(workspaceRef.current); }
+    };
+    resizeToolbox();
+    const timer = window.setTimeout(resizeToolbox, 120);
+    return () => window.clearTimeout(timer);
+  }, [paletteWidth]);
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName) || target.closest('.monaco-editor'))) return;
+      const key = event.key.toLowerCase();
+      if (key === 's') { event.preventDefault(); void saveProject(); }
+      else if (key === 'o') { event.preventDefault(); requestOpenProject(); }
+      else if (key === 'z' && event.shiftKey || key === 'y') { event.preventDefault(); redoWorkspace(); }
+      else if (key === 'z') { event.preventDefault(); undoWorkspace(); }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [saveProject, undoWorkspace, redoWorkspace]);
   const [
     currentView,
     setCurrentView
@@ -7800,6 +7870,56 @@ export default function App() {
     }
   }
 
+  function resizeSidebarFromPointer(event: React.PointerEvent<HTMLDivElement>): void {
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+    const onMove = (move: PointerEvent) => {
+      const value = Math.min(440, Math.max(230, startWidth + move.clientX - startX));
+      setSidebarWidth(value);
+      try { window.localStorage.setItem('sb.layout.sidebar', String(value)); } catch { /* optional */ }
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+  }
+
+  function resizeDockFromPointer(event: React.PointerEvent<HTMLDivElement>): void {
+    const startY = event.clientY;
+    const startHeight = dockHeight;
+    const onMove = (move: PointerEvent) => {
+      const value = Math.min(440, Math.max(130, startHeight + startY - move.clientY));
+      setDockHeight(value);
+      try { window.localStorage.setItem('sb.layout.dock', String(value)); } catch { /* optional */ }
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+  }
+
+  function resizePaletteFromPointer(event: React.PointerEvent<HTMLDivElement>): void {
+    const startX = event.clientX;
+    const startWidth = paletteWidth;
+    const onMove = (move: PointerEvent) => {
+      const value = Math.min(350, Math.max(175, startWidth + move.clientX - startX));
+      setPaletteWidth(value);
+      const toolboxDiv = blocklyHost.current?.querySelector<HTMLElement>('.blocklyToolboxDiv');
+      if (toolboxDiv) toolboxDiv.style.width = `${value}px`;
+      if (workspaceRef.current) Blockly.svgResize(workspaceRef.current);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+  }
+
   async function uninstallLibrary(
     library: LibraryRequirement
   ): Promise<void> {
@@ -10341,7 +10461,7 @@ export default function App() {
           )}
         </main>
       ) : (
-        <main className="app-shell">
+        <main className="app-shell" style={{ ['--dock-height' as string]: `${dockHeight}px` } as CSSProperties}>
       <header className="topbar">
         <div className="brand-area">
           <div className="brand-lockup">
@@ -10379,9 +10499,9 @@ export default function App() {
         <nav className="top-mode-switcher" aria-label="Editor mode">
           {([
             ['blocks', 'Blocks'],
+            ['code', 'C++'],
             ['python', 'Python'],
-            ['micropython', 'MicroPython'],
-            ['code', 'Arduino']
+            ['micropython', 'MicroPython']
           ] as const).map(([mode, label]) => (
             <button
               key={mode}
@@ -10396,69 +10516,35 @@ export default function App() {
         </nav>
 
         <div className="top-actions">
-          {!desktopOnly ? (
-            <button
-              className="secondary"
-              onClick={() =>
-                setCurrentView(
-                  'home'
-                )
-              }
-              disabled={busy}
-            >
-              Back to Home
-            </button>
-          ) : null}
-
-          <button
-            className="secondary"
-            onClick={
-              createNewProject
-            }
-            disabled={busy}
-          >
-            New
-          </button>
-
-          <button
-            className="secondary"
-            onClick={
-              requestOpenProject
-            }
-            disabled={busy}
-          >
-            Open
-          </button>
-
-          <button
-            className="secondary"
-            onClick={
-              saveProject
-            }
-            disabled={busy}
-          >
-            Save Project
-          </button>
-
-          <button
-            className="secondary"
-            onClick={
-              saveProjectTemplate
-            }
-            disabled={busy}
-          >
-            Save Template
-          </button>
-
-          <button
-            className="secondary"
-            onClick={
-              downloadArduinoCode
-            }
-            disabled={busy}
-          >
-            Download .ino
-          </button>
+          <nav className="editor-menus" aria-label="Editor menus">
+            <details className="editor-menu"><summary>File</summary><div className="editor-menu-popover">
+              <button onClick={createNewProject} disabled={busy}>New project</button>
+              <button onClick={requestOpenProject} disabled={busy}>Open project</button>
+              <button onClick={saveProject} disabled={busy}>Save project <kbd>Ctrl+S</kbd></button>
+              <button onClick={saveProjectTemplate} disabled={busy}>Save template</button>
+              <button onClick={downloadArduinoCode} disabled={busy}>Download .ino</button>
+              {!desktopOnly ? <button onClick={() => setCurrentView('home')}>Back to Home</button> : null}
+            </div></details>
+            <details className="editor-menu"><summary>Edit</summary><div className="editor-menu-popover">
+              <button onClick={undoWorkspace}>Undo <kbd>Ctrl+Z</kbd></button><button onClick={redoWorkspace}>Redo <kbd>Ctrl+Y</kbd></button>
+              <button onClick={duplicateSelectedBlock}>Duplicate block</button><button onClick={deleteSelectedBlock}>Delete block</button>
+              <button onClick={() => { if (activeTab === 'python') void copyActiveCode(); else void copyActiveCode(); }}>Copy code</button>
+            </div></details>
+            <details className="editor-menu"><summary>View</summary><div className="editor-menu-popover">
+              <button onClick={() => setInspectorOpen(value => !value)}>Toggle inspector</button>
+              <button onClick={() => setBottomDockCollapsed(value => !value)}>Toggle bottom panel</button>
+              <button onClick={() => setLearningMode(current => { const next = !current; if (next) { setActiveTab('blocks'); setInspectorOpen(false); setBlocksSidebarCollapsed(false); } return next; })}>{learningMode ? 'Exit Learning Mode' : 'Learning Mode'}</button>
+              <button onClick={() => setEditorLayoutMode('focus')}>Code Focus</button><button onClick={() => setEditorLayoutMode('split')}>Split View</button>
+              <button onClick={centerWorkspace}>Center workspace</button><button onClick={fitWorkspace}>Fit workspace</button><button onClick={resetWorkspaceZoom}>Reset zoom</button>
+            </div></details>
+            <details className="editor-menu"><summary>Tools</summary><div className="editor-menu-popover">
+              <button onClick={() => void detectBoards()} disabled={busy}>Detect Board</button><button onClick={() => void quickConnectDevice()} disabled={serialBusy}>Quick Connect</button>
+              <button onClick={() => { setLibraryManagerOpen(true); void refreshLibraries(); }}>Library Manager</button>
+              <button onClick={convertPythonToArduino} disabled={busy}>{activeTab === 'micropython' ? 'Convert MicroPython' : 'Convert Python'}</button>
+              <button onClick={() => refreshFromBlocks(activeTab === 'python' ? 'python' : activeTab === 'micropython' ? 'micropython' : 'code')}>Refresh code from Blocks</button>
+              {activeTab === 'code' ? <button onClick={() => void convertArduinoEditorCode(code)}>Convert C++ to Blocks</button> : null}
+            </div></details>
+          </nav>
 
           <button
             className="theme-toggle secondary"
@@ -10491,25 +10577,21 @@ export default function App() {
             <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
           </button>
 
-          <button
-            className="top-board-chip secondary"
-            type="button"
-            onClick={() => {
-              setBlocksSidebarSection('device');
-              setBlocksSidebarCollapsed(false);
-            }}
-            title="Choose a board and serial port"
-          >
-            <span className="board-status-dot" />
-            {selectedBoard?.name ?? 'Choose board'}
-          </button>
+          <label className="top-select-label">Board
+            <select aria-label="Board selector" value={fqbn} onChange={event => { const next = event.target.value; setFqbn(next); const match = boards.find(board => board.fqbn === next && board.port); if (match?.port) setPort(match.port); setDirty(true); }}>
+              {boards.map((board, index) => <option key={`top-board-${board.fqbn}-${board.port ?? index}`} value={board.fqbn}>{board.name}</option>)}
+            </select>
+          </label>
+          <label className="top-select-label top-port-label">Port
+            <input aria-label="Serial port selector" list="serial-port-options" value={port} onChange={event => { setPort(event.target.value); setDirty(true); }} placeholder="Select port" spellCheck={false} />
+          </label>
 
           <button
             className="primary top-build-button"
             onClick={() => runBuild('compile')}
             disabled={busy}
           >
-            Compile
+            Verify
           </button>
 
           <button
@@ -10518,6 +10600,9 @@ export default function App() {
             disabled={busy}
           >
             Upload
+          </button>
+          <button className={`serial-top-toggle ${!bottomDockCollapsed && bottomPanel === 'serial' ? 'active' : ''}`} type="button" title="Show or hide the Serial Monitor panel" onClick={() => { if (!bottomDockCollapsed && bottomPanel === 'serial') setBottomDockCollapsed(true); else { setBottomPanel('serial'); setBottomDockCollapsed(false); } }}>
+            Serial
           </button>
 
         </div>
@@ -10621,6 +10706,7 @@ export default function App() {
             ? 'sidebar-collapsed'
             : ''
         }`}
+        style={{ ['--sidebar-width' as string]: `${sidebarWidth}px` } as CSSProperties}
       >
         <aside
           className={`blocks-sidebar ${
@@ -10662,6 +10748,7 @@ export default function App() {
                   }
                 }}
                 title={label}
+                data-tooltip={`${label} · Open the ${label.toLowerCase()} panel · ${id === 'project' ? 'Ctrl+O' : id === 'device' ? 'Board and port' : id === 'examples' ? 'Starter projects' : 'Manage libraries'}`}
               >
                 <span className="sidebar-rail-glyph">
                   {glyph}
@@ -10674,6 +10761,8 @@ export default function App() {
 
             <button
               className="sidebar-rail-toggle secondary"
+              title={blocksSidebarCollapsed ? 'Open the navigation drawer' : 'Hide the navigation drawer'}
+              data-tooltip={blocksSidebarCollapsed ? 'Open drawer · Show project, device, and examples' : 'Hide drawer · Collapse the left navigation'}
               onClick={() =>
                 setBlocksSidebarCollapsed(
                 current => !current
@@ -10811,7 +10900,7 @@ export default function App() {
               {blocksSidebarSection ===
               'device' ? (
                 <>
-                  <div className="sidebar-panel compact">
+                  <div className="sidebar-panel compact device-setup-panel">
                     <div className="sidebar-panel-title">
                       Device
                     </div>
@@ -10971,7 +11060,7 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="sidebar-panel compact">
+                  <div className="sidebar-panel compact build-tools-panel">
                     <div className="sidebar-panel-title">
                       Build &amp; Upload
                     </div>
@@ -11463,7 +11552,11 @@ export default function App() {
           ) : null}
         </aside>
 
-        <div className="blocks-main">
+        {!blocksSidebarCollapsed ? (
+          <div className="layout-resizer sidebar-resizer" role="separator" aria-label="Resize left palette" aria-orientation="vertical" onPointerDown={resizeSidebarFromPointer} onDoubleClick={() => { setSidebarWidth(316); try { window.localStorage.setItem('sb.layout.sidebar', '316'); } catch { /* optional */ } }} />
+        ) : null}
+
+        <div className="blocks-main" style={{ ['--dock-height' as string]: `${dockHeight}px` } as CSSProperties}>
 
       <section className="device-bar">
         <label>
@@ -11943,8 +12036,9 @@ export default function App() {
                 ? ({
                   ['--split-pane-width' as string]:
                       `${splitPaneWidth}%`
+                  , ['--palette-width' as string]: `${paletteWidth}px`
                   } as CSSProperties)
-                : undefined
+                : ({ ['--palette-width' as string]: `${paletteWidth}px` } as CSSProperties)
             }
           >
             <div
@@ -11959,6 +12053,7 @@ export default function App() {
               }
               ref={blocklyHost}
             />
+            {(activeTab === 'blocks' || isSplitMode) ? <div className="layout-resizer palette-resizer" role="separator" aria-label="Resize block palette" aria-orientation="vertical" onPointerDown={resizePaletteFromPointer} onDoubleClick={() => { setPaletteWidth(220); const toolboxDiv = blocklyHost.current?.querySelector<HTMLElement>('.blocklyToolboxDiv'); if (toolboxDiv) toolboxDiv.style.width = '220px'; try { window.localStorage.setItem('sb.layout.palette', '220'); } catch { /* optional */ } }} /> : null}
             {(activeTab ===
               'blocks' ||
               isSplitMode) &&
@@ -11973,6 +12068,7 @@ export default function App() {
                 className="split-resizer"
                 type="button"
                 aria-label="Resize workspace panels"
+                onDoubleClick={() => { setSplitPaneWidth(44); try { window.localStorage.setItem('sb.layout.split', '44'); } catch { /* optional */ } }}
                 onPointerDown={event =>
                   beginSplitResize(
                     event.clientX
@@ -12628,6 +12724,7 @@ export default function App() {
             : ''
         }`}
       >
+        <div className="layout-resizer dock-resizer" role="separator" aria-label="Resize bottom panel" aria-orientation="horizontal" onPointerDown={resizeDockFromPointer} onDoubleClick={() => { setDockHeight(220); try { window.localStorage.setItem('sb.layout.dock', '220'); } catch { /* optional */ } }} />
         <div className="bottom-dock-tabs">
           <button
             className={
@@ -12671,7 +12768,7 @@ export default function App() {
               );
             }}
           >
-            Build Console
+            Output
             {busy ? (
               <span className="pulse">
                 Working
