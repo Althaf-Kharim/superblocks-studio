@@ -2787,6 +2787,15 @@ generator.forBlock.controls_for = (
       ORDER_NONE
     ) || '1';
 
+  const numericStep = Number(step.replace(/[()]/g, ''));
+  const isNumericStep = Number.isFinite(numericStep);
+  const condition = isNumericStep
+    ? `${variableName} ${numericStep < 0 ? '>=' : '<='} ${end}`
+    : `((${step}) >= 0 ? ${variableName} <= ${end} : ${variableName} >= ${end})`;
+  const increment = isNumericStep
+    ? `${variableName} += ${numericStep}`
+    : `${variableName} += (${step})`;
+
   const branch =
     codeGenerator.statementToCode(
       block,
@@ -2795,8 +2804,8 @@ generator.forBlock.controls_for = (
 
   return (
     `for (int ${variableName} = ${start}; ` +
-    `((${step}) >= 0 ? ${variableName} <= ${end} : ${variableName} >= ${end}); ` +
-    `${variableName} += (${step})) {\n` +
+    `${condition}; ` +
+    `${increment}) {\n` +
     `${branch}` +
     `}\n`
   );
