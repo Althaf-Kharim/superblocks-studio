@@ -45,6 +45,8 @@ function startLocalServer() {
         bundledArduinoCliPath() ||
         process.env.ARDUINO_CLI_PATH ||
         'arduino-cli',
+      SUPERBLOCKS_DIAGNOSTIC_LOG:
+        path.join(app.getPath('userData'), 'logs', 'board-detection.log'),
       // Dependencies are bundled beside apps/server/dist, so normal ESM
       // package resolution works in the packaged app without a network.
       NODE_PATH: process.env.NODE_PATH || ''

@@ -7448,7 +7448,7 @@ export default function App() {
     try {
       const response =
         await fetch(
-          `${API_BASE}/api/boards`
+          `${API_BASE}/api/boards?selectedPort=${encodeURIComponent(port)}`
         );
 
       const data =

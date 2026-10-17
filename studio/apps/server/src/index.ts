@@ -2,7 +2,7 @@ import cors from 'cors';
 import express, { type Request, type Response } from 'express';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,21 @@ const localArduinoCliPath = path.resolve(
 );
 const ARDUINO_CLI = process.env.ARDUINO_CLI_PATH ??
   (existsSync(localArduinoCliPath) ? localArduinoCliPath : 'arduino-cli');
+const BOARD_DETECTION_LOG = process.env.SUPERBLOCKS_DIAGNOSTIC_LOG ??
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../logs/board-detection.log');
+
+async function writeBoardDetectionLog(entry: Record<string, unknown>): Promise<void> {
+  try {
+    await mkdir(path.dirname(BOARD_DETECTION_LOG), { recursive: true });
+    await appendFile(
+      BOARD_DETECTION_LOG,
+      `${JSON.stringify({ timestamp: new Date().toISOString(), ...entry })}\n`,
+      'utf8'
+    );
+  } catch (error) {
+    console.error('Could not write board-detection diagnostic log:', error);
+  }
+}
 
 app.use(cors({
   // The desktop editor loads from file:// (Origin: null), while browser
@@ -299,11 +314,19 @@ app.get('/health', async (_request: Request, response: Response) => {
   }
 });
 
-app.get('/api/boards', async (_request: Request, response: Response) => {
+app.get('/api/boards', async (request: Request, response: Response) => {
+  const selectedPort = typeof request.query.selectedPort === 'string'
+    ? request.query.selectedPort
+    : '';
   try {
     let result = await runCli(['board', 'list', '--format', 'json'], undefined, 20_000);
     if (result.exitCode !== 0) result = await runCli(['board', 'list', '--json'], undefined, 20_000);
     if (result.exitCode !== 0) {
+      await writeBoardDetectionLog({
+        ports: [],
+        selectedPort,
+        errors: [result.stderr || result.stdout || `arduino-cli exited with code ${result.exitCode}`]
+      });
       response.status(422).json({ ok: false, message: 'Board detection failed.', ...result });
       return;
     }
@@ -333,8 +356,18 @@ app.get('/api/boards', async (_request: Request, response: Response) => {
         }));
     });
 
+    await writeBoardDetectionLog({
+      ports,
+      selectedPort,
+      errors: []
+    });
     response.json({ ok: true, boards, ports });
   } catch (error) {
+    await writeBoardDetectionLog({
+      ports: [],
+      selectedPort,
+      errors: [error instanceof Error ? error.message : String(error)]
+    });
     response.status(503).json({ ok: false, message: cliUnavailableMessage(error) });
   }
 });
