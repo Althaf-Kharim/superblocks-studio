@@ -3572,26 +3572,27 @@ function parseStatementList(
       block
         .getField('VAR')
         ?.setValue(variable.getId());
+      const startValue = args.length === 1 ? '0' : args[0] ?? '0';
+      const stopValue = (args.length === 1 ? args[0] : args[1]) ?? '0';
       block
         .getInput('FROM')
         ?.connection?.connect(
           valueBlockFromExpression(
             workspace,
-            args[0] ?? '0',
+            startValue,
             pinAliases
           ).outputConnection!
         );
 
-      const stepValue = args[2]?.trim() ?? '1';
-      let toValue = args[1] ?? '0';
+      const stepValue = args.length >= 3 ? args[2]?.trim() ?? '1' : '1';
+      let toValue = stopValue.trim();
       const numericEnd = Number(toValue);
       const numericStep = Number(stepValue);
-      if (!Number.isNaN(numericEnd) && !Number.isNaN(numericStep)) {
-        toValue = String(
-          numericStep < 0
-            ? numericEnd + 1
-            : numericEnd - 1
-        );
+      if (!Number.isNaN(numericStep) && numericStep !== 0) {
+        const adjustment = numericStep < 0 ? 1 : -1;
+        toValue = Number.isNaN(numericEnd)
+          ? `(${toValue}) ${adjustment < 0 ? '-' : '+'} 1`
+          : String(numericEnd + adjustment);
       }
 
       block
