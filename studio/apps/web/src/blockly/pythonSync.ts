@@ -2727,7 +2727,9 @@ export function loadPythonIntoWorkspace(
     if (/^(?:def\s+)?setup\s*\(\s*\)\s*:$/i.test(trimmed)) {
       setupStart = index;
     }
-    if (/^(?:def\s+)?loop\s*\(\s*\)\s*:$/i.test(trimmed) || /^while\s+True\s*:$/i.test(trimmed)) {
+    if (/^(?:def\s+)?loop\s*\(\s*\)\s*:$/i.test(trimmed)) {
+      loopStart = index;
+    } else if (loopStart < 0 && /^while\s+True\s*:$/i.test(trimmed)) {
       loopStart = index;
     }
   }
