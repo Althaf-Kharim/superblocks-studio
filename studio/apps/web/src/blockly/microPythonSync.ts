@@ -3394,6 +3394,11 @@ function parseStatementList(
       continue;
     }
 
+    if (current.text.trim() === 'pass') {
+      index += 1;
+      continue;
+    }
+
     if (current.indent < currentIndent) {
       break;
     }
