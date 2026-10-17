@@ -1214,7 +1214,7 @@ function valueCode(
     case 'logic_boolean':
       return block.getFieldValue('BOOL') === 'TRUE' ? 'True' : 'False';
     case 'arduino_state_constant':
-      return q(String(block.getFieldValue('STATE') ?? 'HIGH'));
+      return String(block.getFieldValue('STATE') ?? 'HIGH') === 'HIGH' ? '1' : '0';
     case 'logic_compare':
       return `${valueCode(block.getInputTargetBlock('A'))} ${compareOp(String(block.getFieldValue('OP')))} ${valueCode(block.getInputTargetBlock('B'))}`;
     case 'logic_operation':
@@ -1235,15 +1235,15 @@ function valueCode(
     case 'math_modulo':
       return `${valueCode(block.getInputTargetBlock('DIVIDEND'))} % ${valueCode(block.getInputTargetBlock('DIVISOR'))}`;
     case 'arduino_button_pressed':
-      return `read_digital(${pythonAliasRef(block.getFieldValue('PIN'))}) == ${q('LOW')}`;
+      return `read_digital(${pythonAliasRef(block.getFieldValue('PIN'))}) == 0`;
     case 'arduino_pir_motion':
-      return `read_digital(${pythonAliasRef(block.getFieldValue('PIN'))}) == ${q('HIGH')}`;
+      return `read_digital(${pythonAliasRef(block.getFieldValue('PIN'))}) == 1`;
     case 'arduino_ir_sensor_detected':
-      return `read_digital(${n(block.getFieldValue('PIN'))}) == ${q('LOW')}`;
+      return `read_digital(${n(block.getFieldValue('PIN'))}) == 0`;
     case 'arduino_line_follower_detected':
-      return `read_digital(${pythonAliasRef(block.getFieldValue('PIN'))}) == ${q(String(block.getFieldValue('STATE') ?? 'LOW'))}`;
+      return `read_digital(${pythonAliasRef(block.getFieldValue('PIN'))}) == ${String(block.getFieldValue('STATE') ?? 'LOW') === 'HIGH' ? '1' : '0'}`;
     case 'arduino_pin_state':
-      return `read_digital(${n(block.getFieldValue('PIN'))}) == ${q(String(block.getFieldValue('STATE') ?? 'LOW'))}`;
+      return `read_digital(${n(block.getFieldValue('PIN'))}) == ${String(block.getFieldValue('STATE') ?? 'LOW') === 'HIGH' ? '1' : '0'}`;
     case 'arduino_analog_threshold':
       return `read_analog(${pythonPinArg(block.getFieldValue('PIN') ?? 'A0')}) > ${valueCode(block.getInputTargetBlock('VALUE'))}`;
     case 'arduino_millis':
@@ -1886,6 +1886,12 @@ function valueBlockFromExpression(
   value: string
 ): Blockly.BlockSvg {
   const trimmed = stripOuterParens(value.trim());
+
+  if (trimmed === 'HIGH' || trimmed === 'LOW') {
+    const block = newBlock(workspace, 'arduino_state_constant');
+    block.setFieldValue(trimmed, 'STATE');
+    return block;
+  }
 
   const ternary = splitTopLevelPythonTernary(trimmed);
   if (ternary) {

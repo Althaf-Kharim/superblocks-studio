@@ -2591,6 +2591,12 @@ function valueBlockFromExpression(
 ): Blockly.BlockSvg {
   const trimmed = stripOuterParens(value.trim());
 
+  if (trimmed === 'HIGH' || trimmed === 'LOW') {
+    const block = newBlock(workspace, 'arduino_state_constant');
+    block.setFieldValue(trimmed, 'STATE');
+    return block;
+  }
+
   const ternary = splitTopLevelPythonTernary(trimmed);
   if (ternary) {
     const block = newBlock(workspace, 'arduino_ternary_value');

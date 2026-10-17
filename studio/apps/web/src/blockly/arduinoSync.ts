@@ -809,6 +809,12 @@ function parseValueExpression(
     return knownExpression;
   }
 
+  if (trimmed === 'HIGH' || trimmed === 'LOW') {
+    const block = newBlock(workspace, 'arduino_state_constant');
+    block.setFieldValue(trimmed, 'STATE');
+    return block;
+  }
+
   const orParts = splitTopLevel(trimmed, '||');
   if (orParts) {
     const block = newBlock(workspace, 'logic_operation');
