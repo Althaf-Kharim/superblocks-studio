@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SuperBlocks Studio</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('sb.theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){document.documentElement.dataset.theme='light'}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/blockly@10.4.3/blockly_compressed.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/blockly@10.4.3/blocks_compressed.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/blockly@10.4.3/msg/en.js"></script>
+<style>
+:root{
+  --blue:#1e90ff;--green:#0fb866;--lime:#86d11c;--yellow:#ffc400;--red:#ff3b4e;--violet:#7c5cff;
+  --paper:#f1f5ff;--sheet:#fff;--line:#d9e2f7;--ink:#13204a;--ink-2:#4a5a85;--ink-3:#8795bb;--soft:#e6eeff;
+  --g1:#fff;--g2:#edf3ff;--hi:inset 0 1px 0 rgba(255,255,255,.95);--sh:rgba(40,80,200,.30);--glass:rgba(255,255,255,.78);
+  --toolbox:rgba(255,255,255,.82);--flyout:#eaf1ff;--dot:#c8d6f2;--code-bg:rgba(255,255,255,.88);
+  --sans:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --ease:cubic-bezier(.22,.9,.3,1);
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0c1122;--sheet:#151c36;--line:#27325a;--ink:#eef2ff;--ink-2:#aab6dd;--ink-3:#6e7ca8;--soft:#1f2a50;
+  --g1:#1e2848;--g2:#141b35;--hi:inset 0 1px 0 rgba(255,255,255,.09);--sh:rgba(0,0,0,.6);--glass:rgba(21,28,54,.8);
+  --toolbox:rgba(17,23,46,.86);--flyout:#18213f;--dot:#26325a;--code-bg:rgba(18,24,48,.9);color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:500 14px/1.45 var(--sans);overflow:hidden;transition:background .4s}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:8px}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-old(root){z-index:1}::view-transition-new(root){z-index:2}
+svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{display:grid;grid-template-rows:54px 1fr auto;height:100%}
+
+.top{position:relative;z-index:30;display:flex;align-items:center;gap:12px;padding:4px 14px 0;min-width:0;background:linear-gradient(180deg,var(--g1),var(--g2));
+  border-bottom:1px solid var(--line);box-shadow:var(--hi),0 8px 22px -14px var(--sh);transition:background .4s}
+.top::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--blue),var(--green) 30%,var(--lime) 55%,var(--yellow) 78%,var(--red))}
+.brand{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.brand span{font-weight:800;font-size:17px;letter-spacing:-.025em;background:linear-gradient(90deg,var(--blue),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+.mark{width:24px;height:24px;border-radius:8px;display:grid;grid-template:1fr 1fr/1fr 1fr;gap:2px;padding:3px;background:linear-gradient(145deg,var(--g1),var(--g2));box-shadow:0 0 0 1px var(--line),0 3px 8px -2px var(--sh)}
+.mark i{border-radius:3px}.mark i:nth-child(1){background:var(--blue)}.mark i:nth-child(2){background:var(--green)}.mark i:nth-child(3){background:var(--yellow)}.mark i:nth-child(4){background:var(--red)}
+.menus{display:flex;gap:1px}.menu{position:relative}
+.menu>button{padding:6px 10px;border-radius:9px;color:var(--ink-2);font-weight:600;transition:background .2s,color .2s}
+.menu>button:hover,.menu.open>button{background:var(--soft);color:var(--ink)}
+.drop{position:absolute;top:100%;left:0;margin-top:6px;min-width:220px;padding:6px;border-radius:14px;background:var(--glass);backdrop-filter:blur(16px);border:1px solid var(--line);
+  box-shadow:var(--hi),0 18px 40px -12px var(--sh);opacity:0;transform:translateY(-8px) scale(.97);transform-origin:top left;pointer-events:none;transition:opacity .16s,transform .26s var(--ease)}
+.menu.open .drop{opacity:1;transform:none;pointer-events:auto}
+.drop button{display:flex;justify-content:space-between;gap:20px;width:100%;padding:7px 10px;border-radius:9px;text-align:left}
+.drop button:hover{background:var(--soft)}.drop small{color:var(--ink-3)}
+.drop hr{border:0;border-top:1px solid var(--line);margin:5px 2px}
+.proj{display:flex;align-items:center;gap:8px;margin:0 auto;min-width:0}
+.proj input{font:inherit;font-weight:700;text-align:center;border:1px solid transparent;background:none;color:var(--ink);padding:5px 9px;border-radius:9px;width:170px;min-width:0;transition:border-color .2s,background .2s}
+.proj input:hover,.proj input:focus{border-color:var(--line);background:var(--sheet);outline:none}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--green);box-shadow:0 0 0 3px rgba(15,184,102,.22);transition:background .3s,box-shadow .3s}
+.dot.dirty{background:var(--yellow);box-shadow:0 0 0 3px rgba(255,196,0,.3)}
+.seg{position:relative;display:flex;padding:3px;border-radius:13px;background:var(--soft);box-shadow:inset 0 2px 4px rgba(20,40,120,.14),0 1px 0 rgba(255,255,255,.4)}
+.seg i{position:absolute;left:3px;top:3px;bottom:3px;width:0;border-radius:10px;background:linear-gradient(180deg,#46b0ff,#1478e8);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 4px 10px -2px rgba(30,144,255,.6);transition:transform .42s var(--ease),width .42s var(--ease)}
+.seg button{position:relative;padding:5px 12px;border-radius:10px;color:var(--ink-2);white-space:nowrap;font-weight:600;transition:color .25s}
+.seg button[aria-pressed="true"]{color:#fff}
+.chip{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;color:var(--ink-2);font-weight:600;white-space:nowrap;background:linear-gradient(180deg,var(--g1),var(--g2));box-shadow:0 0 0 1px var(--line),var(--hi);transition:box-shadow .2s,transform .2s var(--ease)}
+.chip:hover{box-shadow:0 0 0 1.5px var(--blue);transform:translateY(-1px)}.chip .dot{width:8px;height:8px;box-shadow:none}
+.icon{position:relative;width:36px;height:36px;border-radius:50%;color:var(--ink-2);background:linear-gradient(180deg,var(--g1),var(--g2));box-shadow:0 0 0 1px var(--line),var(--hi);transition:transform .2s var(--ease),color .2s}
+.icon:hover{transform:rotate(14deg) scale(1.06);color:var(--ink)}
+.icon svg{position:absolute;left:9.5px;top:9.5px;transition:transform .55s var(--ease),opacity .3s}
+.moon{transform:rotate(-90deg) scale(0);opacity:0}
+:root[data-theme="dark"] .sun{transform:rotate(90deg) scale(0);opacity:0}
+:root[data-theme="dark"] .moon{transform:none;opacity:1}
+.btn{position:relative;display:flex;align-items:center;gap:7px;overflow:hidden;padding:7px 16px;border-radius:12px;font-weight:700;color:#fff;border:1px solid rgba(0,0,0,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 3px 8px -1px var(--bs);transition:transform .2s var(--ease),box-shadow .25s}
+.btn::before{content:"";position:absolute;inset:0 0 48% 0;background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,.04))}
+.btn::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.6),transparent);transform:skewX(-18deg)}
+.btn:hover::after{left:130%;transition:left .7s var(--ease)}
+.btn:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 10px 22px -6px var(--bs)}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn *{position:relative}
+.compile{background:linear-gradient(180deg,#4db4ff,#1478e8);--bs:rgba(30,144,255,.7)}
+.upload{background:linear-gradient(180deg,#2fdc8c,#0a9e58);--bs:rgba(15,184,102,.7)}
+
+.main{display:grid;grid-template-columns:56px 1fr;min-height:0}
+.rail{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;background:linear-gradient(180deg,var(--g1),var(--g2));border-right:1px solid var(--line);z-index:25;position:relative}
+.rail button{position:relative;width:40px;height:40px;border-radius:13px;display:grid;place-items:center;color:var(--ink-3);transition:color .2s,background .25s,transform .25s var(--ease),box-shadow .25s}
+.rail button:hover{color:var(--ink);transform:translateY(-2px) scale(1.05)}
+.rail button[aria-pressed="true"]{color:#fff;background:linear-gradient(180deg,#46b0ff,#1478e8);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 14px -4px rgba(30,144,255,.7)}
+.rail svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;
+  background:radial-gradient(900px 520px at 100% 0,rgba(30,144,255,.12),transparent 60%),radial-gradient(800px 520px at 0 100%,rgba(15,184,102,.12),transparent 60%),var(--paper);transition:background .4s}
+.view{position:absolute;inset:0;opacity:0;visibility:hidden;transform:translateY(12px) scale(.99);filter:blur(6px);pointer-events:none;transition:opacity .34s,transform .55s var(--ease),filter .34s,visibility 0s .55s}
+.view.show{opacity:1;visibility:visible;transform:none;filter:none;pointer-events:auto;transition:opacity .34s,transform .55s var(--ease),filter .34s}
+#bl{background-image:radial-gradient(var(--dot) 1.2px,transparent 1.5px);background-size:24px 24px}
+.code{margin:0;padding:22px 28px;font:500 13.5px/1.75 var(--mono);color:var(--ink);background:var(--code-bg);overflow:auto;white-space:pre}
+.code .k{color:var(--green);font-weight:600}.code .c{color:var(--ink-3)}.code .p{color:var(--blue)}
+
+.blocklyMainBackground{fill:transparent!important;stroke:none!important}.blocklySvg{background:transparent!important}
+.blocklyToolboxDiv{background:var(--toolbox)!important;backdrop-filter:blur(12px);border-right:1px solid var(--line);padding-top:6px;transition:background .4s}
+.blocklyTreeLabel,.blocklyToolboxCategory{font-family:var(--sans)!important;font-weight:600!important}
+.blocklyTreeLabel{color:var(--ink)!important}
+.blocklyFlyoutBackground{fill:var(--flyout)!important;fill-opacity:.97!important}
+.blocklyBlockCanvas .blocklyPath{filter:drop-shadow(0 2px 2px rgba(10,30,90,.25))}
+.blocklyHtmlInput{font-family:var(--sans)!important}
+
+.drawer{position:absolute;z-index:20;left:0;top:0;bottom:0;width:284px;padding:18px;overflow:auto;border-right:1px solid var(--line);background:var(--glass);backdrop-filter:blur(18px);
+  box-shadow:24px 0 44px -26px var(--sh);transform:translateX(-104%);transition:transform .55s var(--ease)}
+.drawer.open{transform:none}
+.sec{display:none}.sec.on{display:block;animation:sec .5s var(--ease)}
+@keyframes sec{from{opacity:0;transform:translateX(-16px)}}
+.sec h3{margin:0 0 12px;font-size:17px;font-weight:800;letter-spacing:-.02em}.sec p{color:var(--ink-2);margin:0 0 12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;margin-bottom:7px;border-radius:13px;text-align:left;font-weight:600;
+  background:linear-gradient(180deg,var(--g1),var(--g2));box-shadow:0 0 0 1px var(--line),var(--hi);transition:box-shadow .2s,transform .25s var(--ease)}
+.row:hover{transform:translateX(4px);box-shadow:0 0 0 1.5px var(--blue),0 6px 14px -6px var(--sh)}
+.row[aria-pressed="true"]{box-shadow:0 0 0 2px var(--green)}.row small{color:var(--ink-3);font-weight:600}
+.tag{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;color:var(--ink-2);background:var(--soft);transition:background .3s,color .3s}
+.tag.ok{background:linear-gradient(180deg,#2fdc8c,#0a9e58);color:#fff}
+
+/* circuit preview */
+.pv{position:absolute;z-index:6;top:14px;right:16px;width:276px;border-radius:18px;background:var(--glass);backdrop-filter:blur(16px);border:1px solid var(--line);
+  box-shadow:var(--hi),0 18px 40px -16px var(--sh);transition:opacity .35s,transform .5s var(--ease),box-shadow .4s}
+.pv.run{box-shadow:var(--hi),0 0 0 2px rgba(15,184,102,.55),0 18px 40px -12px rgba(15,184,102,.5)}
+.pv.hide,.bin.hide{opacity:0;pointer-events:none;transform:translateY(10px)}
+.pv header{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.pv header b{font-weight:800;letter-spacing:-.01em}.pv header small{color:var(--ink-3);font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvb{display:flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;font-weight:700;color:#fff;background:linear-gradient(180deg,#2fdc8c,#0a9e58);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 3px 8px -2px rgba(15,184,102,.7);transition:transform .2s var(--ease)}
+.pvb:hover{transform:scale(1.07)}.pvb svg{width:12px;height:12px;fill:#fff;stroke:none}
+.pv.run .pvb{background:linear-gradient(180deg,#ff6b78,#e11d48)}
+.pvc{width:26px;height:26px;border-radius:8px;color:var(--ink-3);transition:transform .4s var(--ease)}.pv.min .pvc{transform:rotate(180deg)}
+.pvbody{overflow:hidden;max-height:340px;transition:max-height .45s var(--ease)}.pv.min .pvbody{max-height:0}
+.pvbody>div{padding:0 12px 12px}
+#pvsvg{width:100%;display:block}
+.bd{fill:var(--board,#0a9aa6);filter:drop-shadow(0 6px 8px rgba(0,0,0,.25))}
+.pd{fill:rgba(255,255,255,.4);transition:fill .25s,filter .3s}
+.pd.in,.pd.out,.pd.pwm,.pd.servo,.pd.on{fill:var(--c)}.pd.on{filter:drop-shadow(0 0 6px var(--c))}
+.devs{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;min-height:6px}
+.dv{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--ink-2)}
+.dv i{position:relative;width:28px;height:28px;border-radius:50%;background:var(--soft);box-shadow:inset 0 2px 4px rgba(20,40,120,.2);transition:background .25s,box-shadow .25s,opacity .25s}
+.dv.out.on i,.dv.pwm.on i{background:radial-gradient(circle at 35% 30%,#fffbd0,#ffc400 55%,#ff9500);box-shadow:0 0 16px 4px rgba(255,196,0,.75);opacity:calc(.35 + .65*var(--lv,1))}
+.dv.in i{box-shadow:inset 0 0 0 3px var(--blue)}
+.dv.servo i{border-radius:9px}
+.dv.servo i::after{content:"";position:absolute;left:calc(50% - 1.5px);top:3px;width:3px;height:11px;border-radius:2px;background:var(--red);transform-origin:50% 11px;transform:rotate(calc(var(--a,90deg) - 90deg));transition:transform .5s var(--ease)}
+.hint{margin:6px 0 0;color:var(--ink-3);font-size:12.5px}
+
+/* bin */
+.bin{position:absolute;z-index:7;left:50%;bottom:18px;display:flex;align-items:center;gap:9px;padding:9px 18px;border-radius:999px;font-weight:700;color:var(--ink-2);transform:translateX(-50%);
+  background:var(--glass);backdrop-filter:blur(14px);box-shadow:0 0 0 1px var(--line),var(--hi),0 8px 20px -10px var(--sh);transition:transform .4s var(--ease),background .3s,color .3s,box-shadow .3s,opacity .35s}
+.bin svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.bin .lid{transform-box:fill-box;transform-origin:left bottom;transition:transform .35s var(--ease)}
+.bin small{display:none;font-weight:600}
+.bin.drag{transform:translateX(-50%) scale(1.1);box-shadow:0 0 0 2px var(--red),0 10px 26px -8px rgba(255,59,78,.6);color:var(--red)}.bin.drag small{display:inline}
+.bin.over{transform:translateX(-50%) scale(1.28);background:linear-gradient(180deg,#ff6b78,#e11d48);color:#fff;box-shadow:0 12px 30px -6px rgba(225,29,72,.8)}
+.bin.over .lid{transform:rotate(-28deg) translateY(-2px)}
+.bin.pop{animation:pop .5s var(--ease)}@keyframes pop{40%{transform:translateX(-50%) scale(1.4) rotate(-6deg)}}
+
+.panel{background:linear-gradient(180deg,var(--g1),var(--g2));border-top:1px solid var(--line);transition:background .4s}
+.ptabs{display:flex;align-items:center;gap:3px;padding:0 10px;height:38px}
+.ptabs button{padding:5px 12px;border-radius:9px;color:var(--ink-3);font-weight:600;transition:background .2s,color .2s}
+.ptabs button[aria-pressed="true"]{color:var(--ink);background:var(--soft)}.ptabs .grow{flex:1}
+.pwrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s var(--ease)}.panel.open .pwrap{grid-template-rows:1fr}
+.pbody{overflow:hidden;min-height:0}
+.pin{height:150px;overflow:auto;padding:9px 16px;border-top:1px solid var(--line);font:500 12.5px/1.7 var(--mono);color:var(--ink-2)}
+.pin .ok{color:var(--green)}.pin .wr{color:#e69a00}.pin div{animation:ln .3s var(--ease)}@keyframes ln{from{opacity:0;transform:translateY(4px)}}
+.toast{position:fixed;left:50%;bottom:64px;transform:translate(-50%,16px);opacity:0;padding:9px 18px;border-radius:999px;color:#fff;font-weight:700;pointer-events:none;
+  background:linear-gradient(180deg,#2a3a78,#162050);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 12px 26px -8px rgba(0,0,0,.5);transition:opacity .25s,transform .4s var(--ease);z-index:50}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:900px){.menus,.chip,.brand span{display:none}.proj input{width:100px}.seg button{padding:5px 8px}.drawer{width:84%}.pv{width:220px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;animation-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="mark"><i></i><i></i><i></i><i></i></div><span>SuperBlocks</span></div>
+    <nav class="menus">
+      <div class="menu"><button>File</button><div class="drop">
+        <button data-act="new">New project</button><button data-act="open">Open saved</button><button data-act="save">Save <small>Ctrl S</small></button><button data-act="tpl">Save as template</button><hr>
+        <button data-act="ino">Copy .ino code</button><button data-act="restore">Restore backup</button></div></div>
+      <div class="menu"><button>Edit</button><div class="drop">
+        <button data-act="undo">Undo</button><button data-act="redo">Redo</button><hr><button data-act="clear">Clear workspace</button></div></div>
+      <div class="menu"><button>View</button><div class="drop">
+        <button data-act="center">Center workspace</button><button data-act="zoom">Reset zoom</button></div></div>
+      <div class="menu"><button>Tools</button><div class="drop">
+        <button data-act="detect">Detect board</button><button data-act="libs">Library manager</button><button data-act="learn">Learning mode</button></div></div>
+    </nav>
+    <div class="proj"><span class="dot" id="dot" title="Saved"></span><input id="name" value="Blink the light" aria-label="Project name"></div>
+    <div class="seg" id="modes" role="group" aria-label="Editor mode"><i></i>
+      <button aria-pressed="true" data-m="blocks">Blocks</button><button aria-pressed="false" data-m="py">Python</button>
+      <button aria-pressed="false" data-m="mpy">MicroPython</button><button aria-pressed="false" data-m="ino">Arduino</button></div>
+    <button class="chip" id="board"><span class="dot"></span><b id="boardname">Arduino Uno</b></button>
+    <button class="icon" id="themeBtn" aria-label="Switch light or dark theme"><svg class="i sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+    <button class="btn compile" id="compile"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Compile</span></button>
+    <button class="btn upload" id="upload"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Upload</span></button>
+  </header>
+
+  <div class="main">
+    <aside class="rail" id="rail" aria-label="Sections"></aside>
+    <section class="stage">
+      <div class="view show" id="v-blocks"><div id="bl" style="position:absolute;inset:0"></div></div>
+      <pre class="view code" id="v-py"><span class="c"># Python for Robotics
+# Block-to-Python conversion arrives in a later phase.</span></pre>
+      <pre class="view code" id="v-mpy"><span class="c"># MicroPython
+# Block-to-MicroPython conversion arrives in a later phase.</span></pre>
+      <pre class="view code" id="v-ino"></pre>
+
+      <aside class="pv" id="pv">
+        <header><b>Circuit</b><small id="pvboard">Arduino Uno</small>
+          <button class="pvb" id="pvplay"></button><button class="pvc" id="pvcol" aria-label="Collapse circuit preview"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button></header>
+        <div class="pvbody"><div><svg id="pvsvg" viewBox="0 0 250 120"></svg><div class="devs" id="devs"></div>
+          <p class="hint" id="pvhint">Add blocks that use pins, then press Run to watch them come alive.</p></div></div>
+      </aside>
+
+      <div class="bin" id="bin" title="Drag blocks here to delete them"><svg viewBox="0 0 24 24"><path class="lid" d="M4 6h16M9 6V4h6v2"/><path d="M6 6l1 14h10l1-14M10 10v6M14 10v6"/></svg><span>Bin</span><small>drop to delete</small></div>
+
+      <aside class="drawer" id="drawer">
+        <div class="sec" data-s="project"><h3>Project</h3><p id="pstat">Not saved yet.</p>
+          <button class="row" data-act="save"><span>Save project</span><small>Ctrl S</small></button>
+          <button class="row" data-act="restore"><span>Restore backup</span></button><button class="row" data-act="tpl"><span>Save as template</span></button></div>
+        <div class="sec" data-s="devices"><h3>Devices</h3><div id="boards"></div></div>
+        <div class="sec" data-s="examples"><h3>Examples</h3>
+          <button class="row" data-ex="blink"><span>Blink the light</span><small>Output</small></button>
+          <button class="row" data-ex="servo"><span>Servo sweep</span><small>Motion</small></button></div>
+        <div class="sec" data-s="libs"><h3>Libraries</h3><div id="libs"></div></div>
+      </aside>
+    </section>
+  </div>
+
+  <footer class="panel" id="panel">
+    <div class="ptabs"><button aria-pressed="false" data-p="serial">Serial monitor</button><button aria-pressed="true" data-p="build">Build console</button>
+      <span class="grow"></span><button id="ptoggle" aria-label="Toggle panel">⌃</button></div>
+    <div class="pwrap"><div class="pbody"><div class="pin" id="pin"></div></div></div>
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}};
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("show"),1700)}
+
+/* ---------- custom blocks ---------- */
+const C={io:'#2196ff',sen:'#6cc400',mot:'#ff4d5e',ctl:'#ffa800',msg:'#6366f1',col:'#ff3d9a',dsp:'#00bfa5',more:'#64748b'};
+const PINS=[...Array(12)].map((_,i)=>['D'+(i+2),''+(i+2)]).concat([0,1,2,3,4,5].map(i=>['A'+i,'A'+i]));
+const pin=n=>({type:'field_dropdown',name:n,options:PINS}),val=(n,c='Number')=>({type:'input_value',name:n,check:c}),num=(n,v)=>({type:'field_number',name:n,value:v,min:0});
+const stm={previousStatement:null,nextStatement:null};
+const B=(type,message0,args0,colour,extra=stm)=>({type,message0,args0,colour,tooltip:'',...extra});
+Blockly.defineBlocksWithJsonArray([
+ B('ard_start','when board starts',[],C.ctl,{nextStatement:null}),
+ B('ard_forever','repeat forever %1',[{type:'input_statement',name:'DO'}],C.ctl,{}),
+ B('ard_delay','wait %1 ms',[val('MS')],C.ctl),
+ B('ard_pinmode','set pin %1 mode %2',[pin('PIN'),{type:'field_dropdown',name:'MODE',options:[['Output','OUTPUT'],['Input','INPUT'],['Input pull-up','INPUT_PULLUP']]}],C.io),
+ B('ard_dwrite','set digital pin %1 %2',[pin('PIN'),{type:'field_dropdown',name:'LV',options:[['HIGH','HIGH'],['LOW','LOW']]}],C.io),
+ B('ard_dread','read digital pin %1',[pin('PIN')],C.io,{output:null}),
+ B('ard_awrite','set PWM pin %1 to %2',[pin('PIN'),val('V')],C.io),
+ B('ard_aread','read analog pin %1',[pin('PIN')],C.io,{output:'Number'}),
+ B('ard_ultra','distance (cm) trig %1 echo %2',[pin('T'),pin('E')],C.sen,{output:'Number'}),
+ B('ard_millis','milliseconds since start',[],C.more,{output:'Number'}),
+ B('ard_servo','move servo on pin %1 to %2 degrees',[pin('PIN'),val('A')],C.mot),
+ B('ard_tone','play tone on pin %1 at %2 Hz for %3 ms',[pin('PIN'),val('F'),val('D')],C.more),
+ B('ard_map','map %1 from %2 – %3 to %4 – %5',[val('V'),num('FL',0),num('FH',1023),num('TL',0),num('TH',255)],C.more,{output:'Number'}),
+ B('ard_sbegin','start serial at %1 baud',[{type:'field_dropdown',name:'B',options:[['9600','9600'],['115200','115200']]}],C.msg),
+ B('ard_sprint','serial print %1 newline %2',[val('V',null),{type:'field_checkbox',name:'NL',checked:true}],C.msg),
+ B('ard_pixel','NeoPixel pin %1 pixel %2 colour %3',[pin('PIN'),val('I'),val('C',null)],C.col),
+ B('ard_lcd','LCD show %1 at column %2 row %3',[val('T',null),num('X',0),num('Y',0)],C.dsp)
+]);
+
+/* ---------- Arduino generator ---------- */
+const G=new Blockly.Generator('Arduino');G.INDENT='  ';
+G.scrub_=function(b,c,t){const n=b.nextConnection&&b.nextConnection.targetBlock();return c+(n&&!t?this.blockToCode(n):'')};
+let S,cnt;
+const v=(b,n,d='0')=>G.valueToCode(b,n,0)||d,f=(b,n)=>b.getFieldValue(n),sv=s=>s.replace(/\W/g,'_').replace(/^(\d)/,'_$1'),F=G.forBlock;
+F.ard_start=()=>'';F.ard_forever=(b,g)=>'while (true) {\n'+g.statementToCode(b,'DO')+'}\n';
+F.ard_delay=b=>`delay(${v(b,'MS')});\n`;
+F.ard_pinmode=b=>`pinMode(${f(b,'PIN')}, ${f(b,'MODE')});\n`;
+F.ard_dwrite=b=>`digitalWrite(${f(b,'PIN')}, ${f(b,'LV')});\n`;
+F.ard_dread=b=>[`digitalRead(${f(b,'PIN')})`,0];
+F.ard_awrite=b=>`analogWrite(${f(b,'PIN')}, ${v(b,'V')});\n`;
+F.ard_aread=b=>[`analogRead(${f(b,'PIN')})`,0];
+F.ard_ultra=b=>{const t=f(b,'T'),e=f(b,'E');S.setup.add(`pinMode(${t}, OUTPUT);`).add(`pinMode(${e}, INPUT);`);
+  S.funcs.add('float sbDistance(int t, int e) {\n  digitalWrite(t, LOW);\n  delayMicroseconds(2);\n  digitalWrite(t, HIGH);\n  delayMicroseconds(10);\n  digitalWrite(t, LOW);\n  return pulseIn(e, HIGH) * 0.034 / 2;\n}\n');return [`sbDistance(${t}, ${e})`,0]};
+F.ard_millis=()=>['millis()',0];
+F.ard_servo=b=>{const p=f(b,'PIN');S.inc.add('#include <Servo.h>');S.glob.add(`Servo servo${p};`);S.setup.add(`servo${p}.attach(${p});`);return `servo${p}.write(${v(b,'A')});\n`};
+F.ard_tone=b=>`tone(${f(b,'PIN')}, ${v(b,'F')}, ${v(b,'D')});\n`;
+F.ard_map=b=>[`map(${v(b,'V')}, ${f(b,'FL')}, ${f(b,'FH')}, ${f(b,'TL')}, ${f(b,'TH')})`,0];
+F.ard_sbegin=b=>{S.setup.add(`Serial.begin(${f(b,'B')});`);return ''};
+F.ard_sprint=b=>`Serial.print${f(b,'NL')=='TRUE'?'ln':''}(${v(b,'V','""')});\n`;
+F.ard_pixel=b=>{const p=f(b,'PIN');S.inc.add('#include <Adafruit_NeoPixel.h>');S.glob.add(`Adafruit_NeoPixel strip${p}(30, ${p}, NEO_GRB + NEO_KHZ800);`);S.setup.add(`strip${p}.begin();`);return `strip${p}.setPixelColor(${v(b,'I')}, ${v(b,'C')});\nstrip${p}.show();\n`};
+F.colour_picker=b=>['0x'+f(b,'COLOUR').slice(1),0];
+F.ard_lcd=b=>{S.inc.add('#include <Wire.h>').add('#include <LiquidCrystal_I2C.h>');S.glob.add('LiquidCrystal_I2C lcd(0x27, 16, 2);');S.setup.add('lcd.init();').add('lcd.backlight();');return `lcd.setCursor(${f(b,'X')}, ${f(b,'Y')});\nlcd.print(${v(b,'T','""')});\n`};
+F.controls_if=(b,g)=>{let c='';for(let i=0;i<=(b.elseifCount_||0);i++)c+=(i?' else if (':'if (')+(g.valueToCode(b,'IF'+i,0)||'false')+') {\n'+g.statementToCode(b,'DO'+i)+'}';
+  if(b.elseCount_)c+=' else {\n'+g.statementToCode(b,'ELSE')+'}';return c+'\n'};
+F.logic_boolean=b=>[f(b,'BOOL')=='TRUE'?'true':'false',0];
+F.logic_negate=b=>[`!(${v(b,'BOOL','false')})`,0];
+F.logic_operation=b=>[`(${v(b,'A','false')} ${f(b,'OP')=='AND'?'&&':'||'} ${v(b,'B','false')})`,0];
+F.logic_compare=b=>[`(${v(b,'A')} ${{EQ:'==',NEQ:'!=',LT:'<',LTE:'<=',GT:'>',GTE:'>='}[f(b,'OP')]} ${v(b,'B')})`,0];
+F.controls_repeat_ext=(b,g)=>{const k='i'+(++cnt);return `for (int ${k} = 0; ${k} < ${v(b,'TIMES')}; ${k}++) {\n${g.statementToCode(b,'DO')}}\n`};
+F.controls_whileUntil=(b,g)=>{const c=v(b,'BOOL','false');return `while (${f(b,'MODE')=='UNTIL'?`!(${c})`:c}) {\n${g.statementToCode(b,'DO')}}\n`};
+F.controls_flow_statements=b=>f(b,'FLOW')=='BREAK'?'break;\n':'continue;\n';
+F.math_number=b=>[String(f(b,'NUM')),0];
+F.math_arithmetic=b=>{const o=f(b,'OP'),a=v(b,'A'),c=v(b,'B');return [o=='POWER'?`pow(${a}, ${c})`:`(${a} ${{ADD:'+',MINUS:'-',MULTIPLY:'*',DIVIDE:'/'}[o]} ${c})`,0]};
+F.math_random_int=b=>[`random(${v(b,'FROM')}, ${v(b,'TO')} + 1)`,0];
+F.text=b=>['"'+f(b,'TEXT').replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"',0];
+F.text_join=b=>{const p=[];for(let i=0;i<(b.itemCount_||0);i++)p.push(`String(${v(b,'ADD'+i,'""')})`);return [p.length?'('+p.join(' + ')+')':'""',0]};
+F.variables_get=b=>[sv(b.getField('VAR').getText()),0];
+F.variables_set=b=>`${sv(b.getField('VAR').getText())} = ${v(b,'VALUE')};\n`;
+F.math_change=b=>`${sv(b.getField('VAR').getText())} += ${v(b,'DELTA')};\n`;
+F.procedures_defnoreturn=(b,g)=>{S.funcs.add(`void ${sv(b.getProcedureDef()[0])}() {\n${g.statementToCode(b,'STACK')}}\n`);return ''};
+F.procedures_callnoreturn=b=>sv(b.getProcedureCall())+'();\n';
+
+function generate(){
+  S={inc:new Set,glob:new Set,setup:new Set,funcs:new Set};cnt=0;let su='',lp='';
+  ws.getAllVariables().forEach(x=>S.glob.add(`float ${sv(x.name)} = 0;`));
+  ws.getTopBlocks(true).forEach(b=>{if(b.type=='ard_start')su+=G.prefixLines(G.blockToCode(b),'  ');else if(b.type=='ard_forever')lp+=G.statementToCode(b,'DO');else if(b.type=='procedures_defnoreturn')G.blockToCode(b)});
+  const sl=[...S.setup].map(l=>'  '+l+'\n').join('')+su,P=[];
+  if(S.inc.size)P.push([...S.inc].join('\n'));if(S.glob.size)P.push([...S.glob].join('\n'));if(S.funcs.size)P.push([...S.funcs].join('\n'));
+  P.push(`void setup() {\n${sl}}`,`void loop() {\n${lp}}`);
+  return '// Made with SuperBlocks Studio\n\n'+P.join('\n\n')+'\n';
+}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function hl(c){return c.split('\n').map(l=>l.startsWith('//')?`<span class="c">${esc(l)}</span>`:esc(l).replace(/^(#include)/,'<span class="p">$1</span>').replace(/\b(void|int|float|long|if|else|for|while|true|false|break|continue|return)\b/g,'<span class="k">$1</span>')).join('\n')}
+
+/* ---------- workspace ---------- */
+const N=x=>({shadow:{type:'math_number',fields:{NUM:x}}}),T=x=>({shadow:{type:'text',fields:{TEXT:x}}});
+const k=(type,inputs)=>({kind:'block',type,...(inputs?{inputs}:{})});
+const cat=(name,colour,contents,custom)=>({kind:'category',name,colour,...(custom?{custom}:{contents})});
+const toolbox={kind:'categoryToolbox',contents:[
+ cat('Input/Output',C.io,[k('ard_pinmode'),k('ard_dwrite'),k('ard_dread'),k('ard_awrite',{V:N(128)}),k('ard_aread')]),
+ cat('Sensors',C.sen,[k('ard_ultra'),k('ard_aread')]),
+ cat('Motion',C.mot,[k('ard_servo',{A:N(90)})]),
+ cat('Control',C.ctl,[k('ard_start'),k('ard_forever'),k('ard_delay',{MS:N(500)}),k('controls_if')]),
+ cat('Logic','#10c47a',[k('logic_compare',{A:N(1),B:N(1)}),k('logic_operation'),k('logic_negate'),k('logic_boolean')]),
+ cat('Loops','#00b8d9',[k('controls_repeat_ext',{TIMES:N(10)}),k('controls_whileUntil'),k('controls_flow_statements')]),
+ cat('Math','#8b5cf6',[k('math_number'),k('math_arithmetic',{A:N(1),B:N(1)}),k('math_random_int',{FROM:N(1),TO:N(100)})]),
+ cat('Text','#d946ef',[k('text'),k('text_join')]),
+ cat('Variables','#ff7a1a',null,'VARIABLE'),
+ cat('Functions','#ff4fa0',null,'PROCEDURE'),
+ cat('Messaging',C.msg,[k('ard_sbegin'),k('ard_sprint',{V:T('Hello')})]),
+ cat('Color',C.col,[k('colour_picker'),k('ard_pixel',{I:N(0),C:{shadow:{type:'colour_picker',fields:{COLOUR:'#4296d7'}}}})]),
+ cat('Displays',C.dsp,[k('ard_lcd',{T:T('Hello')})]),
+ cat('More blocks',C.more,[k('ard_tone',{F:N(440),D:N(200)}),k('ard_map',{V:N(0)}),k('ard_millis')])
+]};
+const col=c=>({colourPrimary:c});
+const bs={logic_blocks:col('#10c47a'),loop_blocks:col('#00b8d9'),math_blocks:col('#8b5cf6'),text_blocks:col('#d946ef'),variable_blocks:col('#ff7a1a'),variable_dynamic_blocks:col('#ff7a1a'),procedure_blocks:col('#ff4fa0'),colour_blocks:col(C.col)};
+const mk=(n,cs)=>Blockly.Theme.defineTheme(n,{base:Blockly.Themes.Classic,blockStyles:bs,fontStyle:{family:'Plus Jakarta Sans, system-ui, sans-serif',weight:'700',size:11},componentStyles:cs});
+const themeL=mk('sbl',{toolboxBackgroundColour:'#ffffff',toolboxForegroundColour:'#13204a',flyoutBackgroundColour:'#eaf1ff',flyoutForegroundColour:'#13204a',flyoutOpacity:.97,scrollbarColour:'#9fb0d8'});
+const themeD=mk('sbd',{toolboxBackgroundColour:'#11172e',toolboxForegroundColour:'#eef2ff',flyoutBackgroundColour:'#18213f',flyoutForegroundColour:'#eef2ff',flyoutOpacity:.97,scrollbarColour:'#4b5a8f'});
+const ws=Blockly.inject('bl',{toolbox,theme:document.documentElement.dataset.theme=='dark'?themeD:themeL,renderer:'zelos',sounds:false,trashcan:false,zoom:{controls:true,wheel:true,startScale:.9,minScale:.4,maxScale:1.6},move:{scrollbars:true,drag:true,wheel:true}});
+
+const blk=(type,fields,inputs)=>({type,fields:fields||{},inputs:inputs||{}});
+const seq=a=>a.reduceRight((nx,b)=>nx?{...b,next:{block:nx}}:b,null);
+const nv=x=>({shadow:{type:'math_number',fields:{NUM:x}}});
+const EX={
+ blink:{name:'Blink the light',blocks:[{...seq([blk('ard_start'),blk('ard_pinmode',{PIN:'13',MODE:'OUTPUT'})]),x:60,y:50},
+  {type:'ard_forever',x:60,y:190,inputs:{DO:{block:seq([blk('ard_dwrite',{PIN:'13',LV:'HIGH'}),blk('ard_delay',{},{MS:nv(500)}),blk('ard_dwrite',{PIN:'13',LV:'LOW'}),blk('ard_delay',{},{MS:nv(500)})])}}}]},
+ servo:{name:'Servo sweep',blocks:[{type:'ard_forever',x:60,y:60,inputs:{DO:{block:seq([blk('ard_servo',{PIN:'9'},{A:nv(0)}),blk('ard_delay',{},{MS:nv(600)}),blk('ard_servo',{PIN:'9'},{A:nv(180)}),blk('ard_delay',{},{MS:nv(600)})])}}}]}
+};
+let loading=false,saved=true;
+function load(state){loading=true;ws.clear();Blockly.serialization.workspaces.load(state,ws);loading=false;refresh();}
+function refresh(){let c;try{c=generate()}catch(e){c='// Could not generate code: '+e.message+'\n'}$("#v-ino").innerHTML=hl(c);scan();return c}
+function setSaved(s){saved=s;$("#dot").classList.toggle("dirty",!s);$("#dot").title=s?"Saved":"Unsaved changes"}
+const snap=()=>JSON.stringify(Blockly.serialization.workspaces.save(ws));
+ws.addChangeListener(e=>{if(loading||e.isUiEvent)return;refresh();setSaved(false);store.set('sb.backup',snap())});
+load({blocks:{languageVersion:0,blocks:EX.blink.blocks}});
+
+/* ---------- modes ---------- */
+function seg(){const b=$('#modes [aria-pressed="true"]'),i=$('#modes i');i.style.width=b.offsetWidth+'px';i.style.transform=`translateX(${b.offsetLeft-2}px)`}
+$("#modes").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  $$("#modes button").forEach(x=>x.setAttribute("aria-pressed",x===b));seg();
+  $("#pv").classList.toggle("hide",b.dataset.m!="blocks");$("#bin").classList.toggle("hide",b.dataset.m!="blocks");$$(".stage>.view").forEach(x=>x.classList.remove("show"));$("#v-"+b.dataset.m).classList.add("show");
+  if(b.dataset.m=="blocks")setTimeout(()=>Blockly.svgResize(ws),60);if(b.dataset.m=="ino")refresh()});
+addEventListener("resize",seg);document.fonts&&document.fonts.ready.then(seg);setTimeout(seg,50);
+
+/* ---------- rail + drawer ---------- */
+const ICON={blocks:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M16.5 13v7M13 16.5h7"/>',
+ project:'<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
+ devices:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+ examples:'<path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/>',libs:'<path d="M5 4v16M10 4v16M15 5l4 15"/>'};
+$("#rail").innerHTML=Object.keys(ICON).map((n,i)=>`<button data-d="${n}" title="${n[0].toUpperCase()+n.slice(1)}" aria-pressed="${i==0}"><svg viewBox="0 0 24 24">${ICON[n]}</svg></button>`).join('');
+function openDrawer(n){const d=$("#drawer"),same=d.classList.contains("open")&&d.dataset.s==n;
+  const target=same||n=="blocks"?"blocks":n;
+  $$("#rail button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.d==target));
+  if(target=="blocks"){d.classList.remove("open");return}
+  $$(".sec").forEach(s=>s.classList.toggle("on",s.dataset.s==target));d.dataset.s=target;d.classList.add("open")}
+$("#rail").addEventListener("click",e=>{const b=e.target.closest("button");if(b)openDrawer(b.dataset.d)});
+$("#board").onclick=()=>openDrawer("devices");
+
+const BOARDS=['Arduino Uno','Arduino Nano','Arduino Mega 2560','ESP32 Dev Module','ESP32-CAM'];
+$("#boards").innerHTML=BOARDS.map((b,i)=>`<button class="row" data-b="${b}" aria-pressed="${i==0}"><span>${b}</span><small>${b.startsWith('ESP')?'esp32':'avr'}</small></button>`).join('');
+$("#boards").addEventListener("click",e=>{const r=e.target.closest(".row");if(!r)return;$$("#boards .row").forEach(x=>x.setAttribute("aria-pressed",x===r));$("#boardname").textContent=r.dataset.b;setBoard(r.dataset.b);toast(r.dataset.b+' selected')});
+const LIBS=[['Servo',1],['Adafruit NeoPixel',1],['LiquidCrystal I2C',1],['DHT sensor library',0],['Adafruit SSD1306',0]];
+$("#libs").innerHTML=LIBS.map(l=>`<button class="row" data-l><span>${l[0]}</span><span class="tag ${l[1]?'ok':''}">${l[1]?'Installed':'Install'}</span></button>`).join('');
+$("#libs").addEventListener("click",e=>{const r=e.target.closest(".row");if(!r)return;const t=r.querySelector(".tag"),on=!t.classList.contains("ok");t.classList.toggle("ok",on);t.textContent=on?'Installed':'Install'});
+$$("[data-ex]").forEach(b=>b.onclick=()=>{const x=EX[b.dataset.ex];load({blocks:{languageVersion:0,blocks:x.blocks}});$("#name").value=x.name;setSaved(false);toast(x.name+' loaded')});
+
+/* ---------- panel ---------- */
+const log=(t,c)=>{$("#pin").insertAdjacentHTML("beforeend",`<div class="${c||''}">${esc(t)}</div>`);$("#pin").scrollTop=1e9};
+function openPanel(o){$("#panel").classList.toggle("open",o);$("#ptoggle").textContent=o?"⌄":"⌃"}
+$$(".ptabs [data-p]").forEach(b=>b.onclick=()=>{$$(".ptabs [data-p]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#pin").innerHTML='';
+  log(b.dataset.p=="serial"?'Serial monitor is closed. Connect a board to read data.':'Ready.');openPanel(true)});
+$("#ptoggle").onclick=()=>openPanel(!$("#panel").classList.contains("open"));
+function build(up){openPanel(true);$$(".ptabs [data-p]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.p=="build"));$("#pin").innerHTML='';
+  const c=refresh(),hasMain=/void setup\(\) \{\n[\s\S]*?\}\n\nvoid loop\(\) \{\n\S/.test(c)||/void loop\(\) \{\n  /.test(c);
+  log('Compiling for '+$("#boardname").textContent+'…');
+  setTimeout(()=>{if(!hasMain){log('Nothing to run yet. Add a "when board starts" or "repeat forever" block.','wr');return}
+    log(c.split('\n').filter(Boolean).length+' lines of Arduino code generated.','ok');log('Preview build only. Real compile and upload connect through Arduino CLI in the desktop app.');
+    if(up)setTimeout(()=>{log('No board in the browser preview, so the circuit preview runs your program instead.','wr');play()},500)},450)}
+$("#compile").onclick=()=>build(false);$("#upload").onclick=()=>build(true);
+
+/* ---------- menus + actions ---------- */
+$$(".menu>button").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();const m=b.parentElement,was=m.classList.contains("open");$$(".menu").forEach(x=>x.classList.remove("open"));if(!was)m.classList.add("open")}));
+document.addEventListener("click",e=>{$$(".menu").forEach(x=>x.classList.remove("open"));const a=e.target.closest("[data-act]");if(!a)return;
+  const act=a.dataset.act,saveNow=key=>{const ok=store.set(key,JSON.stringify({name:$("#name").value,ws:snap()}));setSaved(!ok&&!saved?false:true);$("#pstat").textContent='Last saved '+new Date().toLocaleTimeString();toast(ok?'Saved':'Could not save here')};
+  if(act=="save")saveNow('sb.project');
+  else if(act=="tpl")saveNow('sb.template');
+  else if(act=="open"||act=="restore"){const raw=store.get(act=="open"?'sb.project':'sb.backup');if(!raw)return toast('Nothing saved yet');
+    const d=act=="open"?JSON.parse(raw):{ws:raw};load(JSON.parse(d.ws));if(d.name)$("#name").value=d.name;setSaved(act=="open");toast(act=="open"?'Project opened':'Backup restored')}
+  else if(act=="new"){load({blocks:{languageVersion:0,blocks:[]}});$("#name").value="Untitled project";setSaved(false);toast('New project')}
+  else if(act=="ino"){const c=refresh();(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).then(()=>toast('Arduino code copied'),()=>{$$(".seg button")[3].click();toast('Select the code to copy it')})}
+  else if(act=="clear"){ws.clear();toast("Workspace cleared")}else if(act=="undo")ws.undo(false);else if(act=="redo")ws.undo(true);
+  else if(act=="center")ws.scrollCenter();else if(act=="zoom"){ws.setScale(.9);ws.scrollCenter()}
+  else if(act=="detect"){openPanel(true);$("#pin").innerHTML='';log('Looking for boards…');setTimeout(()=>log('No board found in the browser preview. The desktop app lists connected ports here.','wr'),500)}
+  else if(act=="libs")openDrawer("libs");else if(act=="learn")toast('Learning mode arrives in a later phase')});
+$("#name").addEventListener("input",()=>setSaved(false));
+addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key=="s"){e.preventDefault();$('[data-act="save"]').click()}});
+
+/* ---------- theme ---------- */
+function applyTheme(d){document.documentElement.dataset.theme=d?'dark':'light';store.set('sb.theme',d?'dark':'light');ws.setTheme(d?themeD:themeL)}
+$("#themeBtn").onclick=e=>{const d=document.documentElement.dataset.theme!='dark';
+  if(!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches){applyTheme(d);return}
+  const x=e.clientX,y=e.clientY,r=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+  document.startViewTransition(()=>applyTheme(d)).ready.then(()=>document.documentElement.animate({clipPath:[`circle(0 at ${x}px ${y}px)`,`circle(${r}px at ${x}px ${y}px)`]},{duration:700,easing:'cubic-bezier(.4,0,.2,1)',pseudoElement:'::view-transition-new(root)'}))};
+
+/* ---------- bin ---------- */
+var mx=0,my=0,dragging=false;
+const inBin=()=>{const r=$("#bin").getBoundingClientRect(),p=22;return mx>r.left-p&&mx<r.right+p&&my>r.top-p&&my<r.bottom+p};
+addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;if(dragging)$("#bin").classList.toggle('over',inBin())},true);
+ws.addChangeListener(e=>{if(e.type!=Blockly.Events.BLOCK_DRAG)return;dragging=e.isStart;const bn=$("#bin");bn.classList.toggle('drag',dragging);
+  if(!dragging){const over=inBin();bn.classList.remove('over');if(over){const b=ws.getBlockById(e.blockId);if(b){b.dispose(false,true);bn.classList.remove('pop');void bn.offsetWidth;bn.classList.add('pop');toast('Deleted')}}}});
+$("#bin").onclick=()=>toast('Drag blocks onto the bin to delete them');
+
+/* ---------- circuit preview ---------- */
+var pvInit=false,used={},sig='',running=false,runId=0;
+const ROLE={in:'#1e90ff',out:'#ffb800',pwm:'#a855f7',servo:'#ff3b4e'};
+const BCOL={'Arduino Uno':'#0a9aa6','Arduino Nano':'#2563eb','Arduino Mega 2560':'#0b7f8a','ESP32 Dev Module':'#27324f','ESP32-CAM':'#7c3aed'};
+const PLAY='<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>Run',STOP='<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop';
+const pl=p=>isNaN(p)?p:'D'+p;
+function boardSvg(){const d=[...Array(12)].map((_,i)=>`<circle class="pd" data-pp="${i+2}" cx="${52+i*15}" cy="24" r="4.2"/>`).join(''),a=[...Array(6)].map((_,i)=>`<circle class="pd" data-pp="A${i}" cx="${118+i*15}" cy="98" r="4.2"/>`).join('');
+  $("#pvsvg").innerHTML=`<rect class="bd" x="8" y="10" width="234" height="100" rx="12"/><rect x="0" y="42" width="30" height="36" rx="4" fill="#cdd6e6"/><rect x="92" y="44" width="64" height="30" rx="5" fill="#141b30"/><text id="pvlabel" x="124" y="63" font-size="9" font-weight="800" text-anchor="middle" fill="#fff"></text><circle class="pd" data-pp="L" style="--c:#ffc400" cx="212" cy="48" r="5"/><text x="212" y="66" font-size="8" font-weight="700" text-anchor="middle" fill="#fff" opacity=".85">L</text><circle cx="212" cy="84" r="3" fill="#7dffb0"/>${d}${a}`}
+function setBoard(n){$("#pvboard").textContent=n;$("#pvsvg").style.setProperty('--board',BCOL[n]||'#0a9aa6');$("#pvlabel").textContent=n.replace('Arduino ','').toUpperCase().slice(0,11)}
+function resetPv(){$$('.dv').forEach(d=>{d.classList.remove('on');d.style.removeProperty('--lv');d.style.setProperty('--a','90deg')});$$('.pd.on').forEach(c=>c.classList.remove('on'))}
+function scan(){if(!pvInit)return;const u={},rk={in:1,out:2,pwm:3,servo:4};
+  ws.getAllBlocks(false).forEach(b=>{const p=b.getFieldValue('PIN');if(!p)return;const t=b.type,r=t=='ard_servo'?'servo':t=='ard_awrite'?'pwm':(t=='ard_dread'||t=='ard_aread'||(t=='ard_pinmode'&&b.getFieldValue('MODE')!='OUTPUT'))?'in':'out';if(!u[p]||rk[r]>rk[u[p]])u[p]=r});
+  const s=JSON.stringify(u);if(s==sig)return;sig=s;used=u;
+  $$('[data-pp]:not([data-pp="L"])').forEach(c=>{c.setAttribute('class','pd');c.style.removeProperty('--c')});
+  for(const p in u){const c=$(`[data-pp="${p}"]`);if(c){c.setAttribute('class','pd '+u[p]);c.style.setProperty('--c',ROLE[u[p]])}}
+  $("#devs").innerHTML=Object.keys(u).map(p=>`<div class="dv ${u[p]}" data-dv="${p}"><i></i><span>${pl(p)}</span></div>`).join('');
+  $("#pvhint").style.display=Object.keys(u).length?'none':'block';resetPv()}
+function setPin(p,lv){const d=$(`[data-dv="${p}"]`);if(d){d.classList.toggle('on',lv>0);d.style.setProperty('--lv',lv)}const c=$(`[data-pp="${p}"]`);c&&c.classList.toggle('on',lv>0);if(p=='13')$('[data-pp="L"]').classList.toggle('on',lv>0)}
+function setServo(p,a){const d=$(`[data-dv="${p}"]`);d&&d.style.setProperty('--a',a+'deg')}
+const numOf=(b,n,d)=>{const t=b.getInputTargetBlock(n);return t&&t.type=='math_number'?+t.getFieldValue('NUM'):d};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function exec(b,id){while(b&&id==runId){ws.highlightBlock(b.id);const t=b.type;
+  if(t=='ard_dwrite')setPin(b.getFieldValue('PIN'),b.getFieldValue('LV')=='HIGH'?1:0);
+  else if(t=='ard_awrite')setPin(b.getFieldValue('PIN'),Math.min(1,numOf(b,'V',128)/255));
+  else if(t=='ard_servo')setServo(b.getFieldValue('PIN'),Math.max(0,Math.min(180,numOf(b,'A',90))));
+  await wait(t=='ard_delay'?Math.min(Math.max(numOf(b,'MS',500),40),2500):90);
+  if(t=='controls_repeat_ext'){const n=Math.min(numOf(b,'TIMES',3),30);for(let i=0;i<n&&id==runId;i++)await exec(b.getInputTargetBlock('DO'),id)}
+  b=b.getNextBlock()}}
+function stop(){runId++;running=false;ws.highlightBlock(null);resetPv();$("#pv").classList.remove('run');$("#pvplay").innerHTML=PLAY}
+async function play(){stop();const id=++runId;running=true;$("#pv").classList.add('run');$("#pvplay").innerHTML=STOP;
+  const tops=ws.getTopBlocks(true),st=tops.find(b=>b.type=='ard_start'),fe=tops.find(b=>b.type=='ard_forever');
+  if(st)await exec(st.getNextBlock(),id);
+  if(fe)while(id==runId){await exec(fe.getInputTargetBlock('DO'),id);await wait(30)}
+  if(id==runId)stop()}
+$("#pvplay").onclick=()=>running?stop():play();
+$("#pvcol").onclick=()=>$("#pv").classList.toggle('min');
+ws.addChangeListener(e=>{if(running&&!e.isUiEvent&&e.type!=Blockly.Events.BLOCK_DRAG)stop()});
+boardSvg();setBoard($("#boardname").textContent);$("#pvplay").innerHTML=PLAY;pvInit=true;scan();
+setSaved(true);
+</script>
+</body>
+</html>

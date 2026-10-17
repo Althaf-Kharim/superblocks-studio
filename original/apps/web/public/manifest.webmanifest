@@ -1,0 +1,17 @@
+{
+  "name": "SuperBlocks Studio",
+  "short_name": "SuperBlocks",
+  "description": "Offline block-based Arduino, ESP32, Python and MicroPython learning studio.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f8f4",
+  "theme_color": "#0f3b2f",
+  "icons": [
+    {
+      "src": "./superteacher-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
