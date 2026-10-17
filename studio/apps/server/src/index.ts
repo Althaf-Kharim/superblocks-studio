@@ -231,13 +231,22 @@ function cliUnavailableMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Arduino CLI operation failed.';
 }
 
-function stopActiveSerialSession(): void {
-  if (!serialSession) {
-    return;
-  }
+function stopActiveSerialSession(): Promise<void> {
+  const active = serialSession;
+  if (!active) return Promise.resolve();
 
-  serialSession.process.kill();
   serialSession = null;
+  const child = active.process;
+  if (child.exitCode !== null) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const timeout = setTimeout(resolve, 2_000);
+    child.once('close', () => {
+      clearTimeout(timeout);
+      resolve();
+    });
+    child.kill();
+  });
 }
 
 function asObjectRecord(
@@ -652,7 +661,7 @@ app.post('/api/upload', async (request: Request, response: Response) => {
 
     // The Arduino CLI uploader needs exclusive access to the port. A monitor
     // started from this app must always be released before flashing.
-    stopActiveSerialSession();
+    await stopActiveSerialSession();
     // Give Windows a moment to release the COM handle after terminating the
     // monitor process before Arduino CLI opens the port exclusively.
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -695,7 +704,39 @@ app.post('/api/serial/start', async (request: Request, response: Response) => {
   try {
     const { fqbn, port, baud } = validateSerialPayload(request.body as SerialPayload);
 
-    stopActiveSerialSession();
+    // Avoid reporting an open monitor for a port that Arduino CLI cannot see.
+    // This also prevents spawning a monitor process for stale COM selections.
+    let portScan = await runCli(['board', 'list', '--format', 'json'], undefined, 20_000);
+    if (portScan.exitCode !== 0) {
+      portScan = await runCli(['board', 'list', '--json'], undefined, 20_000);
+    }
+    if (portScan.exitCode !== 0) {
+      response.status(422).json({
+        ok: false,
+        message: 'Could not check the selected serial port. Detect boards and try again.',
+        stdout: portScan.stdout,
+        stderr: portScan.stderr
+      });
+      return;
+    }
+
+    const detected = JSON.parse(portScan.stdout) as {
+      detected_ports?: Array<{ port?: { address?: string } }>;
+    };
+    const detectedPorts = (detected.detected_ports ?? [])
+      .map((entry) => entry.port?.address ?? '')
+      .filter(Boolean);
+    if (!detectedPorts.includes(port)) {
+      response.status(422).json({
+        ok: false,
+        message: `No device detected on ${port}. Check the cable and selected port.`,
+        stdout: portScan.stdout,
+        stderr: portScan.stderr
+      });
+      return;
+    }
+
+    await stopActiveSerialSession();
 
     const child = spawn(
       ARDUINO_CLI,
@@ -784,7 +825,7 @@ app.get('/api/serial/read', async (_request: Request, response: Response) => {
 });
 
 app.post('/api/serial/stop', async (_request: Request, response: Response) => {
-  stopActiveSerialSession();
+  await stopActiveSerialSession();
 
   response.json({
     ok: true,
