@@ -1,4 +1,5 @@
 import * as Blockly from 'blockly';
+import { cleanupUnusedVariables } from './cleanupUnusedVariables';
 import { parseArduinoDocument } from './arduinoModel';
 import type { ArduinoSyntaxNode } from './arduinoSyntaxTree';
 
@@ -3108,6 +3109,8 @@ export function loadArduinoIntoWorkspace(
       `Recovered ${helperBlocks.length} helper function block${helperBlocks.length === 1 ? '' : 's'} from Arduino code.`
     );
   }
+
+  cleanupUnusedVariables(workspace);
 
   return diagnostics;
   } catch (error) {

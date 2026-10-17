@@ -1,4 +1,5 @@
 import * as Blockly from 'blockly';
+import { cleanupUnusedVariables } from './cleanupUnusedVariables';
 
 type Section = 'setup' | 'loop';
 type ParsedLine = {
@@ -2782,5 +2783,6 @@ export function loadPythonIntoWorkspace(
     Blockly.Events.enable();
   }
 
+  cleanupUnusedVariables(workspace);
   return diagnostics;
 }

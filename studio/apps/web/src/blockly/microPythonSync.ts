@@ -1,4 +1,5 @@
 import * as Blockly from 'blockly';
+import { cleanupUnusedVariables } from './cleanupUnusedVariables';
 
 type Section = 'setup' | 'loop';
 
@@ -3790,5 +3791,6 @@ export function loadMicroPythonIntoWorkspace(
     Blockly.Events.enable();
   }
 
+  cleanupUnusedVariables(workspace);
   return diagnostics;
 }
