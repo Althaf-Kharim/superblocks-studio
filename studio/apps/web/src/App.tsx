@@ -2222,6 +2222,8 @@ export default function App() {
     useRef(false);
   const preserveArduinoSourceRef =
     useRef(false);
+  const boardDetectionInFlightRef =
+    useRef(false);
 
   const suppressPythonSyncRef =
     useRef(false);
@@ -6748,7 +6750,9 @@ export default function App() {
   useEffect(() => {
     if (
       currentView !== 'blocks' ||
-      serialConnected
+      serialConnected ||
+      busy ||
+      serialBusy
     ) {
       return;
     }
@@ -6762,7 +6766,7 @@ export default function App() {
       window.clearInterval(
         intervalId
       );
-  }, [currentView, serialConnected]);
+  }, [currentView, serialConnected, busy, serialBusy]);
 
   useEffect(() => {
     const timeoutId =
@@ -7435,6 +7439,10 @@ export default function App() {
   async function detectBoards(
     silent = false
   ): Promise<BoardOption | undefined> {
+    if (boardDetectionInFlightRef.current) {
+      return undefined;
+    }
+    boardDetectionInFlightRef.current = true;
     setBuildStatus('detecting');
 
     if (!silent) {
@@ -7585,6 +7593,7 @@ export default function App() {
       }
       return undefined;
     } finally {
+      boardDetectionInFlightRef.current = false;
       if (silent) {
         setBuildStatus('idle');
       } else {
@@ -10587,7 +10596,7 @@ export default function App() {
               const nextTheme = theme === 'dark' ? 'light' : 'dark';
               const startTransition = (document as Document & {
                 startViewTransition?: (update: () => void) => { ready: Promise<void> };
-              }).startViewTransition;
+              }).startViewTransition?.bind(document);
               if (!startTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 setTheme(nextTheme);
                 return;
