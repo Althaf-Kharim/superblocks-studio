@@ -90,6 +90,26 @@ function coreIdsFromResponse(cores: unknown): string[] {
   });
 }
 
+function coreVersionsFromResponse(cores: unknown): Record<string, string> {
+  const entries = Array.isArray(cores)
+    ? cores
+    : cores && typeof cores === 'object' && Array.isArray((cores as { platforms?: unknown[] }).platforms)
+      ? (cores as { platforms: unknown[] }).platforms
+      : [];
+
+  return Object.fromEntries(entries.flatMap(entry => {
+    if (!entry || typeof entry !== 'object') return [];
+    const value = entry as Record<string, unknown>;
+    const id = [value.id, value.ID, value.platform, value.name]
+      .find(candidate => typeof candidate === 'string' && Boolean(candidate.trim()));
+    const version = [value.version, value.Version, value.installed_version]
+      .find(candidate => typeof candidate === 'string' && Boolean(candidate.trim()));
+    return typeof id === 'string' && typeof version === 'string'
+      ? [[id, version] as const]
+      : [];
+  }));
+}
+
 type PortOption = {
   address: string;
   label: string;
@@ -99,7 +119,16 @@ type BlocksSidebarSection =
   | 'project'
   | 'device'
   | 'examples'
-  | 'manage';
+  | 'manage'
+  | 'boards';
+
+type BoardManagerCore = {
+  platform: string;
+  family: string;
+  name: string;
+  boards: string[];
+  downloadSize: string;
+};
 
 type BuildResponse = {
   ok: boolean;
@@ -351,6 +380,58 @@ const presetBoards: BoardOption[] = [
   {
     name: 'ESP32-CAM AI Thinker',
     fqbn: 'esp32:esp32:esp32cam'
+  }
+];
+
+const BOARD_MANAGER_CORES: BoardManagerCore[] = [
+  {
+    platform: 'arduino:avr',
+    family: 'Arduino AVR',
+    name: 'Arduino AVR Boards',
+    boards: ['Arduino Uno', 'Arduino Nano', 'Arduino Mega 2560', 'Arduino Leonardo', 'Arduino Micro'],
+    downloadSize: '5 MB'
+  },
+  {
+    platform: 'arduino:renesas_uno',
+    family: 'Arduino Renesas',
+    name: 'Arduino UNO R4 Boards',
+    boards: ['UNO R4 Minima', 'UNO R4 WiFi'],
+    downloadSize: '10 MB'
+  },
+  {
+    platform: 'arduino:samd',
+    family: 'Arduino SAMD',
+    name: 'Arduino SAMD Boards',
+    boards: ['Nano 33 IoT', 'MKR WiFi 1010'],
+    downloadSize: '33 MB'
+  },
+  {
+    platform: 'esp32:esp32',
+    family: 'ESP32',
+    name: 'esp32 by Espressif Systems',
+    boards: ['ESP32 Dev Module', 'DOIT DevKit V1', 'ESP32-CAM AI Thinker', 'ESP32-S3 Dev Module', 'ESP32-C3 Dev Module'],
+    downloadSize: '412 MB'
+  },
+  {
+    platform: 'esp8266:esp8266',
+    family: 'ESP8266',
+    name: 'esp8266 by ESP8266 Community',
+    boards: ['NodeMCU 1.0', 'LOLIN D1 mini'],
+    downloadSize: '46 MB'
+  },
+  {
+    platform: 'rp2040:rp2040',
+    family: 'Raspberry Pi Pico',
+    name: 'Raspberry Pi Pico/RP2040',
+    boards: ['Raspberry Pi Pico', 'Raspberry Pi Pico W', 'Raspberry Pi Pico 2'],
+    downloadSize: '45 MB'
+  },
+  {
+    platform: 'STMicroelectronics:stm32',
+    family: 'STM32',
+    name: 'STM32 MCU based boards',
+    boards: ['Generic STM32F1 series', 'Blue Pill'],
+    downloadSize: '120 MB'
   }
 ];
 
@@ -2659,6 +2740,16 @@ export default function App() {
     useState(false);
   const [installingCorePlatform, setInstallingCorePlatform] =
     useState<string | null>(null);
+  const [installedCoreVersions, setInstalledCoreVersions] =
+    useState<Record<string, string>>({});
+  const [boardManagerOpen, setBoardManagerOpen] =
+    useState(false);
+  const [boardManagerTab, setBoardManagerTab] =
+    useState<'installed' | 'available' | 'updates'>('installed');
+  const [boardManagerSearch, setBoardManagerSearch] =
+    useState('');
+  const [expandedCorePlatform, setExpandedCorePlatform] =
+    useState<string | null>(null);
 
   const [
     serialConnected,
@@ -3417,6 +3508,21 @@ export default function App() {
     () => installedCorePlatforms.some(platform => platform === selectedCorePlatform),
     [installedCorePlatforms, selectedCorePlatform]
   );
+
+  const visibleBoardManagerCores = useMemo(() => {
+    const query = boardManagerSearch.trim().toLowerCase();
+    const matches = BOARD_MANAGER_CORES.filter(core =>
+      !query || `${core.family} ${core.name} ${core.platform} ${core.boards.join(' ')}`.toLowerCase().includes(query)
+    );
+
+    if (boardManagerTab === 'available') {
+      return matches.filter(core => !installedCorePlatforms.includes(core.platform));
+    }
+    if (boardManagerTab === 'updates') {
+      return [];
+    }
+    return matches.filter(core => installedCorePlatforms.includes(core.platform));
+  }, [boardManagerSearch, boardManagerTab, installedCorePlatforms]);
 
   const installedLibrarySet = useMemo(
     () =>
@@ -8503,6 +8609,7 @@ export default function App() {
 
       const platforms = Array.from(new Set(coreIdsFromResponse(data.cores)));
       setInstalledCorePlatforms(platforms);
+      setInstalledCoreVersions(coreVersionsFromResponse(data.cores));
       if (!options?.quiet) {
         setLog(`Board-core status refreshed. ${platforms.length} installed core${platforms.length === 1 ? '' : 's'} found.`);
       }
@@ -8515,24 +8622,24 @@ export default function App() {
     }
   }
 
-  async function installSelectedBoardCore(): Promise<void> {
-    setInstallingCorePlatform(selectedCorePlatform);
+  async function installSelectedBoardCore(platform = selectedCorePlatform): Promise<void> {
+    setInstallingCorePlatform(platform);
     try {
       const response = await fetch(`${API_BASE}/api/cores/install`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ platform: selectedCorePlatform })
+        body: JSON.stringify({ platform })
       });
       const data = await response.json() as { ok?: boolean; message?: string; stdout?: string; stderr?: string };
       if (!response.ok || !data.ok) {
-        throw new Error(data.message || `Could not install ${selectedCorePlatform}.`);
+        throw new Error(data.message || `Could not install ${platform}.`);
       }
 
       const output = [data.stdout, data.stderr].filter(Boolean).join('\n').trim();
-      setLog(output || `${selectedCorePlatform} board core installed.`);
+      setLog(output || `${platform} board core installed.`);
       await refreshBoardCores({ quiet: true });
     } catch (error) {
-      setLog(error instanceof Error ? error.message : `Could not install ${selectedCorePlatform}.`);
+      setLog(error instanceof Error ? error.message : `Could not install ${platform}.`);
     } finally {
       setInstallingCorePlatform(null);
     }
@@ -10924,6 +11031,7 @@ export default function App() {
             </HoverMenu>
             <HoverMenu label="Tools" open={openEditorMenu === 'Tools'} onOpen={() => setOpenEditorMenu('Tools')} onClose={() => setOpenEditorMenu(null)}>
               <button role="menuitem" onClick={() => void detectBoards()} disabled={busy}>Detect Board</button><button role="menuitem" onClick={() => void quickConnectDevice()} disabled={serialBusy}>Quick Connect</button>
+              <button role="menuitem" onClick={() => { setBoardManagerOpen(true); void refreshBoardCores(); }}>Board Manager</button>
               <button role="menuitem" onClick={() => { setLibraryManagerOpen(true); void refreshLibraries(); }}>Library Manager</button>
               <button role="menuitem" onClick={convertPythonToArduino} disabled={busy}>{activeTab === 'micropython' ? 'Convert MicroPython' : 'Convert Python'}</button>
               <button role="menuitem" onClick={() => refreshFromBlocks(activeTab === 'python' ? 'python' : activeTab === 'micropython' ? 'micropython' : 'code')}>Refresh code from Blocks</button>
@@ -11125,6 +11233,7 @@ export default function App() {
               ['device', 'Device', '🔌'],
               ['examples', 'Examples', '📚'],
               ['manage', 'Library Manager', '⚙']
+              , ['boards', 'Board Manager', '▣']
             ].map(([id, label, glyph]) => (
               <button
                 key={id}
@@ -11136,7 +11245,7 @@ export default function App() {
                 } section-${id}`}
                 onMouseEnter={() => {
                   if (railHoverTimerRef.current !== null) window.clearTimeout(railHoverTimerRef.current);
-                  if (id !== 'manage') {
+                  if (id !== 'manage' && id !== 'boards') {
                     railHoverTimerRef.current = window.setTimeout(() => {
                       setBlocksSidebarSection(id as BlocksSidebarSection);
                       setBlocksSidebarCollapsed(false);
@@ -11145,6 +11254,11 @@ export default function App() {
                   }
                 }}
                 onClick={() => {
+                  if (id === 'boards') {
+                    setBoardManagerOpen(true);
+                    void refreshBoardCores();
+                    return;
+                  }
                   if (id === 'manage') {
                     setLibraryManagerOpen(true);
                     void refreshLibraries();
@@ -13229,6 +13343,119 @@ export default function App() {
           )
         ) : null}
       </section>
+
+      {boardManagerOpen ? (
+        <div
+          className="library-manager-modal board-manager-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="board-manager-title"
+        >
+          <button
+            className="library-manager-backdrop"
+            aria-label="Close Board Manager"
+            onClick={() => setBoardManagerOpen(false)}
+          />
+          <section className="library-manager-dialog board-manager-dialog">
+            <header className="library-manager-dialog-header">
+              <div>
+                <span>Arduino Board Manager</span>
+                <h2 id="board-manager-title">Install board cores</h2>
+                <p>Choose a board family to see its installed core and supported boards.</p>
+              </div>
+              <button className="secondary" onClick={() => setBoardManagerOpen(false)}>Close</button>
+            </header>
+
+            <div className="board-manager-toolbar">
+              <input
+                value={boardManagerSearch}
+                onChange={event => setBoardManagerSearch(event.target.value)}
+                placeholder="Search boards or cores"
+                aria-label="Search boards or cores"
+              />
+              <button className="secondary" onClick={() => void refreshBoardCores()} disabled={coresRefreshing || Boolean(installingCorePlatform)}>
+                {coresRefreshing ? 'Refreshing…' : 'Refresh list'}
+              </button>
+            </div>
+
+            <div className="board-manager-tabs" role="tablist" aria-label="Board core status">
+              {(['installed', 'available', 'updates'] as const).map(tab => (
+                <button
+                  key={tab}
+                  role="tab"
+                  aria-selected={boardManagerTab === tab}
+                  className={boardManagerTab === tab ? 'active' : ''}
+                  onClick={() => setBoardManagerTab(tab)}
+                >
+                  {tab[0].toUpperCase() + tab.slice(1)}
+                </button>
+              ))}
+            </div>
+
+            <div className="board-manager-summary">
+              <span>{installedCorePlatforms.length} installed core{installedCorePlatforms.length === 1 ? '' : 's'}</span>
+              <span>Families shown: {BOARD_MANAGER_CORES.length}</span>
+            </div>
+
+            <div className="board-manager-core-list">
+              {boardManagerTab === 'updates' ? (
+                <p className="board-manager-empty">No update data is available from the current installed-core check.</p>
+              ) : visibleBoardManagerCores.length ? visibleBoardManagerCores.map(core => {
+                const installed = installedCorePlatforms.includes(core.platform);
+                const expanded = expandedCorePlatform === core.platform;
+                const version = installedCoreVersions[core.platform] ?? 'Installed';
+                const installing = installingCorePlatform === core.platform;
+
+                return (
+                  <article className={`board-manager-core ${installed ? 'installed' : 'available'}`} key={core.platform}>
+                    <div className="board-manager-core-main">
+                      <button
+                        type="button"
+                        className="board-manager-core-heading"
+                        onClick={() => setExpandedCorePlatform(expanded ? null : core.platform)}
+                        aria-expanded={expanded}
+                      >
+                        <span className="board-manager-chevron">{expanded ? '▾' : '▸'}</span>
+                        <span>
+                          <strong>{core.family}</strong>
+                          <small>{core.name} · {core.platform}</small>
+                        </span>
+                      </button>
+                      <div className="board-manager-core-meta">
+                        <span>Installed: {installed ? version : '—'}</span>
+                        <span>Latest: CLI index</span>
+                        <span>Download: {core.downloadSize}</span>
+                      </div>
+                    </div>
+                    <div className="board-manager-core-actions">
+                      {installed ? (
+                        <button className="secondary" disabled={Boolean(installingCorePlatform)} onClick={() => void installSelectedBoardCore(core.platform)}>
+                          {installing ? 'Updating…' : 'Update'}
+                        </button>
+                      ) : (
+                        <button className="primary" disabled={Boolean(installingCorePlatform)} onClick={() => void installSelectedBoardCore(core.platform)}>
+                          {installing ? 'Installing…' : 'Install'}
+                        </button>
+                      )}
+                      <button className="secondary" disabled title="Core removal is not exposed by the current Arduino CLI server endpoint">Remove</button>
+                    </div>
+                    {installing ? <progress className="board-manager-progress" aria-label={`Installing ${core.name}`} /> : null}
+                    {expanded ? (
+                      <div className="board-manager-board-list">
+                        {core.boards.map(board => <span key={board}>{board}</span>)}
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              }) : (
+                <p className="board-manager-empty">
+                  {boardManagerTab === 'installed' ? 'No installed core matches this search.' : 'All known board cores are installed.'}
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : null}
 
       {libraryManagerOpen ? (
         <div
