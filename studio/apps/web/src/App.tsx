@@ -162,6 +162,26 @@ type RecentProjectEntry = {
   project: SuperBlocksProject;
 };
 
+type ComputerFileEntry = {
+  file: File;
+  folder: string;
+  modifiedAt: string;
+};
+
+type DesktopFileBridge = {
+  openFile?: () => Promise<{
+    canceled: boolean;
+    error?: string;
+    file?: { name: string; content: string; modifiedAt?: string };
+  }>;
+  chooseDirectory?: () => Promise<{
+    canceled: boolean;
+    error?: string;
+    folderName?: string;
+    files?: Array<{ name: string; content: string; modifiedAt?: string }>;
+  }>;
+};
+
 type ActivityLogEntry = {
   id: string;
   time: string;
@@ -282,7 +302,7 @@ const AUTOSAVE_HISTORY_KEY =
   'superblocks-studio.autosave-history.v1';
 const RECENT_PROJECTS_KEY =
   'superblocks-studio.recent-projects.v1';
-const MAX_RECENT_PROJECTS = 6;
+const MAX_RECENT_PROJECTS = 20;
 const MAX_AUTOSAVE_HISTORY = 5;
 
 const EMPTY_ARDUINO_CODE =
@@ -2296,6 +2316,8 @@ export default function App() {
 
   const openFileRef =
     useRef<HTMLInputElement>(null);
+  const computerFolderInputRef =
+    useRef<HTMLInputElement>(null);
   const libraryZipInputRef =
     useRef<HTMLInputElement>(null);
 
@@ -2725,6 +2747,18 @@ export default function App() {
     setBlockSearch
   ] = useState('');
   const [
+    filesSearch,
+    setFilesSearch
+  ] = useState('');
+  const [
+    computerFolderName,
+    setComputerFolderName
+  ] = useState('');
+  const [
+    computerFiles,
+    setComputerFiles
+  ] = useState<ComputerFileEntry[]>([]);
+  const [
     editorLayoutMode,
     setEditorLayoutMode
   ] = useState<EditorLayoutMode>(() => {
@@ -2803,6 +2837,14 @@ export default function App() {
       filteredExamples
     ]
   );
+
+  const matchingRecentProjects = useMemo(() => {
+    const query = filesSearch.trim().toLowerCase();
+    if (!query) return recentProjects;
+    return recentProjects.filter(entry =>
+      `${entry.name} ${entry.fqbn} ${entry.port} superblocks`.toLowerCase().includes(query)
+    );
+  }, [filesSearch, recentProjects]);
 
   const buildStatusLabel = useMemo(() => {
     switch (buildStatus) {
@@ -4837,6 +4879,18 @@ export default function App() {
         );
       }
 
+      return next;
+    });
+  }
+
+  function removeRecentProject(id: string): void {
+    setRecentProjects(current => {
+      const next = current.filter(entry => entry.id !== id);
+      try {
+        window.localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(next));
+      } catch (error) {
+        console.warn('Could not update the recent files list.', error);
+      }
       return next;
     });
   }
@@ -7179,6 +7233,54 @@ export default function App() {
     );
   }
 
+  async function saveProjectAs(): Promise<void> {
+    const project = createProjectSnapshot();
+
+    if (!project) {
+      return;
+    }
+
+    const protectedProject = redactProjectSecrets(project);
+    const fileName = `${safeFileName(project.name)}.superblocks`;
+    const payload = JSON.stringify(protectedProject, null, 2);
+    const pickerWindow = window as Window & {
+      showSaveFilePicker?: (options?: unknown) => Promise<{
+        createWritable: () => Promise<{
+          write: (value: string) => Promise<void>;
+          close: () => Promise<void>;
+        }>;
+      }>;
+    };
+
+    try {
+      if (pickerWindow.showSaveFilePicker) {
+        const handle = await pickerWindow.showSaveFilePicker({
+          suggestedName: fileName,
+          types: [{
+            description: 'SuperBlocks Studio project',
+            accept: { 'application/json': ['.superblocks'] }
+          }]
+        });
+        const writable = await handle.createWritable();
+        await writable.write(payload);
+        await writable.close();
+      } else {
+        downloadFile(fileName, payload, 'application/json');
+      }
+
+      setDirty(false);
+      setLastSavedAt(project.updatedAt);
+      rememberRecentProject(protectedProject);
+      setLog(`Project saved as ${fileName}`);
+      pushActivity('project', `Saved project ${project.name}.`);
+    } catch (error) {
+      if ((error as { name?: string })?.name === 'AbortError') {
+        return;
+      }
+      setLog(error instanceof Error ? error.message : 'Could not save the project.');
+    }
+  }
+
   function saveProjectTemplate():
     void {
     const project =
@@ -7237,8 +7339,8 @@ export default function App() {
     );
   }
 
-  function requestOpenProject():
-    void {
+  async function requestOpenProject():
+    Promise<void> {
     if (
       dirty &&
       !window.confirm(
@@ -7248,22 +7350,24 @@ export default function App() {
       return;
     }
 
-    openFileRef.current?.click();
-  }
-
-  async function openProject(
-    event:
-      ChangeEvent<HTMLInputElement>
-  ): Promise<void> {
-    const file =
-      event.target.files?.[0];
-
-    event.target.value = '';
-
-    if (!file) {
+    const desktopBridge = (window as Window & { superblocksDesktop?: DesktopFileBridge }).superblocksDesktop;
+    if (desktopBridge?.openFile) {
+      const result = await desktopBridge.openFile();
+      if (result.error) {
+        setLog(result.error);
+      } else if (result.file) {
+        await openProjectFile(new File([result.file.content], result.file.name, {
+          type: 'text/plain',
+          lastModified: result.file.modifiedAt ? Date.parse(result.file.modifiedAt) : Date.now()
+        }));
+      }
       return;
     }
 
+    openFileRef.current?.click();
+  }
+
+  async function openProjectFile(file: File): Promise<void> {
     try {
       if (file.name.toLowerCase().endsWith('.ino')) {
         const source = await file.text();
@@ -7326,6 +7430,36 @@ export default function App() {
         return;
       }
 
+      if (file.name.toLowerCase().endsWith('.py')) {
+        const source = await file.text();
+        const workspace = workspaceRef.current;
+        const isMicroPython = /(?:from\s+machine\s+import|import\s+machine|micropython)/i.test(source)
+          || /micro|mpy/i.test(file.name);
+        const diagnostics = workspace
+          ? (isMicroPython
+            ? loadMicroPythonIntoWorkspace(workspace, source)
+            : loadPythonIntoWorkspace(workspace, source))
+          : [];
+
+        setProjectName(file.name.replace(/\.py$/i, '') || 'Imported Python file');
+        if (isMicroPython) {
+          updateMicroPythonCode(source, { source: 'user', force: true });
+          setActiveTab('micropython');
+        } else {
+          updatePythonCode(source, { source: 'user', force: true });
+          setActiveTab('python');
+        }
+        if (workspace) {
+          updateArduinoCode(workspaceToArduino(workspace), 'generated');
+          reflowWorkspace(false);
+        }
+        setSyncNotes(diagnostics);
+        setDirty(true);
+        setLog(`Opened ${file.name} in ${isMicroPython ? 'MicroPython' : 'Python'} mode.`);
+        pushActivity('project', `Opened Python source file ${file.name}.`);
+        return;
+      }
+
       const parsed: unknown =
         JSON.parse(
           await file.text()
@@ -7359,6 +7493,54 @@ export default function App() {
           : 'Could not open the project file.'
       );
     }
+  }
+
+  async function openProject(
+    event: ChangeEvent<HTMLInputElement>
+  ): Promise<void> {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) {
+      await openProjectFile(file);
+    }
+  }
+
+  async function browseComputerFolder(): Promise<void> {
+    const desktopBridge = (window as Window & { superblocksDesktop?: DesktopFileBridge }).superblocksDesktop;
+    if (desktopBridge?.chooseDirectory) {
+      const result = await desktopBridge.chooseDirectory();
+      if (result.error) {
+        setLog(result.error);
+        return;
+      }
+      const files = (result.files ?? []).map(item => ({
+        file: new File([item.content], item.name, {
+          type: 'text/plain',
+          lastModified: item.modifiedAt ? Date.parse(item.modifiedAt) : Date.now()
+        }),
+        folder: result.folderName ?? 'Selected folder',
+        modifiedAt: item.modifiedAt ?? new Date().toISOString()
+      }));
+      setComputerFolderName(result.folderName ?? 'Selected folder');
+      setComputerFiles(files);
+      return;
+    }
+
+    computerFolderInputRef.current?.click();
+  }
+
+  function readComputerFolder(event: ChangeEvent<HTMLInputElement>): void {
+    const files = Array.from(event.target.files ?? [])
+      .filter(file => /\.(?:ino|py|superblocks|json)$/i.test(file.name))
+      .map(file => ({
+        file,
+        folder: file.webkitRelativePath.split('/').slice(0, -1).join('/') || 'Selected folder',
+        modifiedAt: new Date(file.lastModified).toISOString()
+      }));
+    const firstPath = files[0]?.file.webkitRelativePath ?? '';
+    setComputerFolderName(firstPath.split('/')[0] || 'Selected folder');
+    setComputerFiles(files);
+    event.target.value = '';
   }
 
   function loadSelectedExample():
@@ -10723,8 +10905,10 @@ export default function App() {
               <button role="menuitem" onClick={createNewProject} disabled={busy}>New project</button>
               <button role="menuitem" onClick={requestOpenProject} disabled={busy}>Open project</button>
               <button role="menuitem" onClick={saveProject} disabled={busy}>Save project <kbd>Ctrl+S</kbd></button>
+              <button role="menuitem" onClick={() => void saveProjectAs()} disabled={busy}>Save as…</button>
               <button role="menuitem" onClick={saveProjectTemplate} disabled={busy}>Save template</button>
               <button role="menuitem" onClick={downloadArduinoCode} disabled={busy}>Download .ino</button>
+              <button role="menuitem" onClick={restoreLatestBackup} disabled={!autosaveAvailable}>Restore backup</button>
               {!desktopOnly ? <button role="menuitem" onClick={() => setCurrentView('home')}>Back to Home</button> : null}
             </HoverMenu>
             <HoverMenu label="Edit" open={openEditorMenu === 'Edit'} onOpen={() => setOpenEditorMenu('Edit')} onClose={() => setOpenEditorMenu(null)}>
@@ -10808,8 +10992,19 @@ export default function App() {
           ref={openFileRef}
           className="hidden-file-input"
           type="file"
-          accept=".superblocks,.ino,application/json,text/x-c++src"
+          accept=".superblocks,.ino,.py,.json,application/json,text/x-c++src,text/x-python"
           onChange={openProject}
+        />
+        <input
+          ref={element => {
+            computerFolderInputRef.current = element;
+            element?.setAttribute('webkitdirectory', '');
+            element?.setAttribute('directory', '');
+          }}
+          className="hidden-file-input"
+          type="file"
+          multiple
+          onChange={readComputerFolder}
         />
       </header>
 
@@ -11004,115 +11199,107 @@ export default function App() {
               {blocksSidebarSection ===
               'project' ? (
                 <>
-                  <div className="sidebar-panel compact">
-                    <div className="sidebar-panel-title">
-                      Project
+                  <section className="sidebar-panel compact files-panel" aria-label="Files">
+                    <div className="files-panel-header">
+                      <div className="sidebar-panel-title">Files</div>
+                      <span
+                        className={`files-save-dot ${dirty ? 'dirty' : ''}`}
+                        title={dirty ? 'Unsaved changes' : 'Saved'}
+                        aria-label={dirty ? 'Unsaved changes' : 'Saved'}
+                      />
+                    </div>
+
+                    <div className="files-project-row">
+                      <input
+                        className="project-name-input compact-project-input"
+                        value={projectName}
+                        maxLength={80}
+                        aria-label="Project name"
+                        onChange={event => {
+                          setProjectName(event.target.value);
+                          setDirty(true);
+                        }}
+                        spellCheck={false}
+                      />
+                      <span className="files-project-type">Studio project</span>
+                    </div>
+
+                    <div className="files-action-row" aria-label="File actions">
+                      <button type="button" className="icon-action" onClick={createNewProject} disabled={busy} title="New project">＋ <span>New</span></button>
+                      <button type="button" className="icon-action" onClick={requestOpenProject} disabled={busy} title="Open from computer">↥ <span>Open</span></button>
+                      <button type="button" className="icon-action" onClick={saveProject} disabled={busy} title="Save project">↓ <span>Save</span></button>
+                      <button type="button" className="icon-action" onClick={() => void saveProjectAs()} disabled={busy} title="Save project as">✎ <span>Save as</span></button>
                     </div>
 
                     <input
-                      className="project-name-input compact-project-input"
-                      value={projectName}
-                      maxLength={80}
-                      onChange={event => {
-                        setProjectName(
-                          event.target.value
-                        );
-                        setDirty(true);
-                      }}
+                      className="files-search"
+                      value={filesSearch}
+                      onChange={event => setFilesSearch(event.target.value)}
+                      placeholder="Search files"
+                      aria-label="Search files"
                       spellCheck={false}
                     />
 
-                    <span
-                      className={`save-status ${
-                        dirty
-                          ? 'dirty'
-                          : ''
-                      }`}
-                    >
-                      <span className="status-dot" />
-                      {dirty
-                        ? 'Unsaved changes'
-                        : 'Saved'}
-                    </span>
-
-                    <div className="sidebar-meta-list">
-                      <span>
-                        Last saved:{' '}
-                        {formatEventTime(
-                          lastSavedAt
-                        )}
-                      </span>
-                      <span>
-                        Backup:{' '}
-                        {formatEventTime(
-                          lastAutosavedAt
-                        )}
-                      </span>
-                      <span>
-                        Device:{' '}
-                        {
-                          buildStatusLabel
-                        }
-                      </span>
+                    <div className="files-section">
+                      <div className="files-section-title">Recent <span>{matchingRecentProjects.length}</span></div>
+                      {matchingRecentProjects.length ? matchingRecentProjects.map(entry => (
+                        <div className="files-row" key={`recent-${entry.id}`}>
+                          <button type="button" className="files-row-main" onClick={() => openRecentProject(entry)} title={`Open ${entry.name}`}>
+                            <strong>{entry.name}</strong>
+                            <span><em>.superblocks</em> · Studio downloads · {formatEventTime(entry.savedAt)}</span>
+                          </button>
+                          <div className="files-row-actions">
+                            <button type="button" onClick={() => openRecentProject(entry)}>Open</button>
+                            <button type="button" onClick={() => setLog('This saved project is already in the browser app storage.')}>Show</button>
+                            <button type="button" onClick={() => removeRecentProject(entry.id)}>Remove</button>
+                          </div>
+                        </div>
+                      )) : <p className="files-empty">No recent files yet.</p>}
                     </div>
 
-                    <button
-                      className="secondary"
-                      onClick={
-                        restoreLatestBackup
-                      }
-                      disabled={
-                        !autosaveAvailable
-                      }
-                    >
-                      Restore Backup
-                    </button>
-                  </div>
-
-                  <div className="sidebar-panel compact">
-                    <div className="sidebar-panel-title">
-                      Quick Build
+                    <div className="files-section">
+                      <div className="files-section-title">Saved projects <span>{matchingRecentProjects.length}</span></div>
+                      {matchingRecentProjects.length ? matchingRecentProjects.map(entry => (
+                        <div className="files-row" key={`saved-${entry.id}`}>
+                          <button type="button" className="files-row-main" onClick={() => openRecentProject(entry)} title={`Open ${entry.name}`}>
+                            <strong>{entry.name}</strong>
+                            <span><em>Saved in Studio</em> · {entry.fqbn} · {formatEventTime(entry.savedAt)}</span>
+                          </button>
+                          <div className="files-row-actions">
+                            <button type="button" onClick={() => openRecentProject(entry)}>Open</button>
+                            <button type="button" onClick={() => setLog('Saved projects use the browser app storage in this build.')}>Show</button>
+                            <button type="button" onClick={() => removeRecentProject(entry.id)}>Remove</button>
+                          </div>
+                        </div>
+                      )) : <p className="files-empty">Save a project to keep it here.</p>}
                     </div>
 
-                    <button
-                      className="secondary"
-                      onClick={
-                        convertPythonToArduino
-                      }
-                      disabled={busy}
-                    >
-                      {activeTab ===
-                      'micropython'
-                        ? 'Convert MicroPython'
-                        : 'Convert Python'}
-                    </button>
-
-                    <div className="sidebar-button-grid">
-                      <button
-                        className="primary"
-                        onClick={() =>
-                          runBuild(
-                            'compile'
-                          )
-                        }
-                        disabled={busy}
-                      >
-                        Compile
+                    <div className="files-section">
+                      <div className="files-section-title">On this computer</div>
+                      <button type="button" className="files-browse-button secondary" onClick={browseComputerFolder}>
+                        Browse a folder
                       </button>
-
-                      <button
-                        className="success"
-                        onClick={() =>
-                          runBuild(
-                            'upload'
-                          )
-                        }
-                        disabled={busy}
-                      >
-                        Upload
-                      </button>
+                      {computerFolderName ? <span className="files-folder-name">{computerFolderName}</span> : null}
+                      {computerFiles.length ? computerFiles
+                        .filter(entry => !filesSearch.trim() || entry.file.name.toLowerCase().includes(filesSearch.trim().toLowerCase()))
+                        .map(entry => (
+                          <div className="files-row" key={`${entry.file.name}-${entry.file.lastModified}`}>
+                            <button type="button" className="files-row-main" onClick={() => void openProjectFile(entry.file)} title={`Open ${entry.file.name}`}>
+                              <strong>{entry.file.name}</strong>
+                              <span><em>{entry.file.name.split('.').pop()?.toLowerCase() === 'ino' ? '.ino' : '.py'}</em> · {entry.folder} · {formatEventTime(entry.modifiedAt)}</span>
+                            </button>
+                            <div className="files-row-actions">
+                              <button type="button" onClick={() => void openProjectFile(entry.file)}>Open</button>
+                              <button type="button" onClick={() => setLog(`Selected folder: ${entry.folder}`)}>Show</button>
+                            </div>
+                          </div>
+                        )) : <p className="files-empty">Choose a folder to list .ino, .py and Studio project files.</p>}
                     </div>
-                  </div>
+
+                    <footer className="files-footer">
+                      Last backup: {formatEventTime(lastAutosavedAt)}
+                    </footer>
+                  </section>
                 </>
               ) : null}
 

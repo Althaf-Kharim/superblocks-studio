@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const { fork } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -7,6 +7,57 @@ const path = require('node:path');
 const SERVER_PORT = 8787;
 let serverProcess = null;
 let mainWindow = null;
+
+const PROJECT_FILE_EXTENSIONS = new Set(['.ino', '.py', '.superblocks', '.json']);
+
+function readSupportedFile(filePath) {
+  const extension = path.extname(filePath).toLowerCase();
+  if (!PROJECT_FILE_EXTENSIONS.has(extension)) return null;
+  const stats = fs.statSync(filePath);
+  if (!stats.isFile() || stats.size > 8 * 1024 * 1024) return null;
+  return {
+    name: path.basename(filePath),
+    content: fs.readFileSync(filePath, 'utf8'),
+    modifiedAt: stats.mtime.toISOString()
+  };
+}
+
+ipcMain.handle('files:open', async () => {
+  if (!mainWindow) return { canceled: true };
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [
+      { name: 'Studio and source files', extensions: ['superblocks', 'ino', 'py', 'json'] }
+    ]
+  });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+  try {
+    const file = readSupportedFile(result.filePaths[0]);
+    return file ? { canceled: false, file } : { canceled: false, error: 'The selected file is too large or unsupported.' };
+  } catch (error) {
+    return { canceled: false, error: error instanceof Error ? error.message : 'Could not read the selected file.' };
+  }
+});
+
+ipcMain.handle('files:choose-directory', async () => {
+  if (!mainWindow) return { canceled: true };
+  const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+  const folderPath = result.filePaths[0];
+  try {
+    const files = fs.readdirSync(folderPath, { withFileTypes: true })
+      .filter(entry => entry.isFile() && PROJECT_FILE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
+      .map(entry => readSupportedFile(path.join(folderPath, entry.name)))
+      .filter(Boolean);
+    return {
+      canceled: false,
+      folderName: path.basename(folderPath),
+      files
+    };
+  } catch (error) {
+    return { canceled: false, error: error instanceof Error ? error.message : 'Could not read that folder.' };
+  }
+});
 
 // Prevent a second click on the installed shortcut from creating another
 // desktop process and another local API server.
