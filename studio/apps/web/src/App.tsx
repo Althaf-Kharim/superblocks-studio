@@ -1624,8 +1624,8 @@ function loadBlankProgram(
     initialiseBlock(
       workspace,
       'arduino_loop',
-      400,
-      60
+      60,
+      220
     );
   } finally {
     Blockly.Events.enable();
@@ -2882,13 +2882,7 @@ export default function App() {
   const [
     bottomDockCollapsed,
     setBottomDockCollapsed
-  ] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem('sb.layout.bottomOpen');
-      return saved === null ? true : saved === 'false';
-    }
-    catch { return true; }
-  });
+  ] = useState(true);
   useEffect(() => {
     try {
       window.localStorage.setItem('sb.layout.split', String(splitPaneWidth));
@@ -2899,12 +2893,11 @@ export default function App() {
       window.localStorage.setItem('sb.layout.tab', activeTab);
       window.localStorage.setItem('sb.layout.splitMode', editorLayoutMode);
       window.localStorage.setItem('sb.layout.bottomPanel', bottomPanel);
-      window.localStorage.setItem('sb.layout.bottomOpen', String(!bottomDockCollapsed));
       window.localStorage.setItem('sb.layout.inspector', String(inspectorOpen));
       window.localStorage.setItem('sb.layout.section', blocksSidebarSection);
       window.localStorage.setItem('sb.layout.sidebarCollapsed', String(blocksSidebarCollapsed));
     } catch { /* Layout preferences are optional. */ }
-  }, [splitPaneWidth, dockHeight, sidebarWidth, paletteWidth, flyoutWidth, activeTab, editorLayoutMode, bottomPanel, bottomDockCollapsed, inspectorOpen, blocksSidebarSection, blocksSidebarCollapsed]);
+  }, [splitPaneWidth, dockHeight, sidebarWidth, paletteWidth, flyoutWidth, activeTab, editorLayoutMode, bottomPanel, inspectorOpen, blocksSidebarSection, blocksSidebarCollapsed]);
   useEffect(() => {
     const resizeToolbox = () => {
       const toolboxDiv = blocklyHost.current?.querySelector<HTMLElement>('.blocklyToolboxDiv');
@@ -6320,6 +6313,26 @@ export default function App() {
 
       lastEditedSourceRef.current =
         'blocks';
+
+      if (workspace.getAllBlocks(false).length === 0) {
+        loadingProjectRef.current = true;
+        loadBlankProgram(workspace);
+        loadingProjectRef.current = false;
+        updateArduinoCode(
+          workspaceToArduino(workspace),
+          'generated'
+        );
+        updatePythonCode(
+          workspaceToPython(workspace, { fqbn })
+        );
+        updateMicroPythonCode(
+          workspaceToMicroPython(workspace)
+        );
+        setDirty(true);
+        refreshWorkspaceState();
+        return;
+      }
+
       updateArduinoCode(
         workspaceToArduino(
           workspace
@@ -12233,15 +12246,6 @@ export default function App() {
             />
             {(activeTab === 'blocks' || isSplitMode) ? <div className="layout-resizer palette-resizer" role="separator" aria-label="Resize block palette" aria-orientation="vertical" onPointerDown={resizePaletteFromPointer} onDoubleClick={() => { setPaletteWidth(220); const toolboxDiv = blocklyHost.current?.querySelector<HTMLElement>('.blocklyToolboxDiv'); if (toolboxDiv) toolboxDiv.style.width = '220px'; try { window.localStorage.setItem('sb.layout.palette', '220'); } catch { /* optional */ } }} /> : null}
             {(activeTab === 'blocks' || isSplitMode) ? <div className="layout-resizer flyout-resizer" role="separator" aria-label="Resize block flyout" aria-orientation="vertical" onPointerDown={resizeFlyoutFromPointer} onDoubleClick={() => { setFlyoutWidth(280); applyFlyoutWidth(280); try { window.localStorage.setItem('sb.layout.flyout', '280'); } catch { /* optional */ } }} /> : null}
-            {(activeTab ===
-              'blocks' ||
-              isSplitMode) &&
-              workspaceBlockCount === 0 ? (
-              <div className="workspace-empty-state">
-                Drag a starter block from the toolbox or load an example to begin.
-              </div>
-            ) : null}
-
             {isSplitMode ? (
               <button
                 className="split-resizer"

@@ -2797,20 +2797,6 @@ select:focus {
   background: #111827;
 }
 
-.workspace-empty-state {
-  position: absolute;
-  inset: 24px;
-  border: 2px dashed rgba(142, 193, 224, 0.78);
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.72rem;
-  background: rgba(248, 252, 255, 0.92);
-  pointer-events: none;
-}
-
 .workspace-inspector {
   width: 0;
   overflow: hidden;
@@ -4322,3 +4308,14 @@ body {
 .output-controls + pre { min-height: 0; margin: 0; overflow: auto; }
 .platform-shell.platform-shell-blocks .serial-card pre,
 .platform-shell.platform-shell-blocks .console-card pre { min-height: 0; }
+
+/* Blockly resizer hit areas stay available, but their blue guide lines do not. */
+.platform-shell.platform-shell-blocks .palette-resizer::after {
+  left: 3px;
+  width: 1px;
+  background: var(--line);
+  box-shadow: none;
+}
+.platform-shell.platform-shell-blocks .flyout-resizer::after {
+  display: none;
+}
