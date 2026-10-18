@@ -4236,8 +4236,6 @@ body {
 .top-select-label { display: grid; gap: 1px; color: var(--muted); font-size: 9px; font-weight: 700; line-height: 1.1; text-transform: uppercase; }
 .top-select-label select, .top-select-label input { width: 122px; min-height: 30px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--studio-sheet); font: 600 11px "Plus Jakarta Sans", sans-serif; text-transform: none; }
 .top-port-label input { width: 94px; }
-.serial-top-toggle { min-height: 31px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--studio-sheet); color: var(--ink); font-size: 11px; }
-.serial-top-toggle.active { border-color: var(--brand-blue); color: var(--brand-blue); background: color-mix(in srgb, var(--brand-blue) 10%, var(--studio-sheet)); }
 .platform-shell.platform-shell-blocks .top-actions > .top-build-button { background: var(--brand-blue); }
 .platform-shell.platform-shell-blocks .top-actions > .top-upload-button { background: var(--brand-green); }
 .platform-shell.platform-shell-blocks .workspace-device-actions,
@@ -4288,3 +4286,39 @@ body {
 .platform-shell.platform-shell-blocks .bottom-dock { height: 100%; min-height: 0; overflow: hidden; }
 .layout-resizer { touch-action: none; }
 .layout-resizer:hover::after { background: var(--brand-blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-blue) 15%, transparent); }
+
+/* Bottom panel: the tab strip is the only control surface. */
+.platform-shell.platform-shell-blocks .blocks-main { grid-template-rows: minmax(0, 1fr) auto; }
+.platform-shell.platform-shell-blocks .bottom-dock {
+  width: 100%;
+  border-radius: 0;
+  transition: grid-template-rows 200ms ease, box-shadow 200ms ease;
+}
+.platform-shell.platform-shell-blocks .bottom-dock-tabs {
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 10px;
+  align-items: center;
+}
+.platform-shell.platform-shell-blocks .dock-tab {
+  min-height: 30px;
+  padding: 5px 10px;
+}
+.serial-state {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: #8b98a7;
+}
+.serial-state.connected { background: #22c55e; }
+.dock-chevron { margin-left: auto; padding: 0 8px; color: var(--muted); font-size: 16px; line-height: 1; }
+.serial-autoscroll-control { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.serial-autoscroll-control input { accent-color: var(--brand-blue); }
+.serial-send-control { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.serial-send-control input { min-width: 180px; }
+.output-controls { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.output-controls + pre { min-height: 0; margin: 0; overflow: auto; }
+.platform-shell.platform-shell-blocks .serial-card pre,
+.platform-shell.platform-shell-blocks .console-card pre { min-height: 0; }

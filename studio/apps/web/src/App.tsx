@@ -2648,6 +2648,7 @@ export default function App() {
     serialOutput,
     setSerialOutput
   ] = useState('');
+  const [serialAutoscroll, setSerialAutoscroll] = useState(true);
   const [
     bottomPanel,
     setBottomPanel
@@ -2882,8 +2883,11 @@ export default function App() {
     bottomDockCollapsed,
     setBottomDockCollapsed
   ] = useState(() => {
-    try { return window.localStorage.getItem('sb.layout.bottomOpen') === 'false'; }
-    catch { return false; }
+    try {
+      const saved = window.localStorage.getItem('sb.layout.bottomOpen');
+      return saved === null ? true : saved === 'false';
+    }
+    catch { return true; }
   });
   useEffect(() => {
     try {
@@ -4914,9 +4918,19 @@ export default function App() {
     return new Date(value).toLocaleString();
   }
 
+  function toggleBottomPanel(panel: 'serial' | 'console'): void {
+    if (!bottomDockCollapsed && bottomPanel === panel) {
+      setBottomDockCollapsed(true);
+      return;
+    }
+    setBottomPanel(panel);
+    setBottomDockCollapsed(false);
+  }
+
   async function quickConnectDevice():
     Promise<void> {
     setBottomPanel('serial');
+    setBottomDockCollapsed(false);
     const preferredBoard =
       await detectBoards(true);
 
@@ -6932,13 +6946,14 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    if (!serialAutoscroll) return;
     serialOutputRef.current?.scrollTo({
       top:
         serialOutputRef.current
           .scrollHeight,
       behavior: 'smooth'
     });
-  }, [serialOutput]);
+  }, [serialOutput, serialAutoscroll]);
 
   useEffect(() => {
     if (!aiWebcamOpen) {
@@ -7733,6 +7748,7 @@ export default function App() {
 
     setBusy(true);
     setBottomPanel('console');
+    setBottomDockCollapsed(false);
     setBuildStatus(
       action === 'compile'
         ? 'compiling'
@@ -7856,6 +7872,7 @@ export default function App() {
 
     setSerialBusy(true);
     setBottomPanel('serial');
+    setBottomDockCollapsed(false);
     setBuildStatus('serial');
 
     try {
@@ -8005,6 +8022,7 @@ export default function App() {
   }
 
   function resizeDockFromPointer(event: React.PointerEvent<HTMLDivElement>): void {
+    if (bottomDockCollapsed) setBottomDockCollapsed(false);
     const startY = event.clientY;
     const startHeight = dockHeight;
     const onMove = (move: PointerEvent) => {
@@ -10675,7 +10693,6 @@ export default function App() {
             </HoverMenu>
             <HoverMenu label="View" open={openEditorMenu === 'View'} onOpen={() => setOpenEditorMenu('View')} onClose={() => setOpenEditorMenu(null)}>
               <button role="menuitem" onClick={() => setInspectorOpen(value => !value)}>Toggle inspector</button>
-              <button role="menuitem" onClick={() => setBottomDockCollapsed(value => !value)}>Toggle bottom panel</button>
               <button role="menuitem" onClick={() => setLearningMode(current => { const next = !current; if (next) { setActiveTab('blocks'); setInspectorOpen(false); setBlocksSidebarCollapsed(false); } return next; })}>{learningMode ? 'Exit Learning Mode' : 'Learning Mode'}</button>
               <button role="menuitem" onClick={() => setEditorLayoutMode('focus')}>Code Focus</button><button role="menuitem" onClick={() => setEditorLayoutMode('split')}>Split View</button>
               <button role="menuitem" onClick={centerWorkspace}>Center workspace</button><button role="menuitem" onClick={fitWorkspace}>Fit workspace</button><button role="menuitem" onClick={resetWorkspaceZoom}>Reset zoom</button>
@@ -10744,10 +10761,6 @@ export default function App() {
           >
             Upload
           </button>
-          <button className={`serial-top-toggle ${!bottomDockCollapsed && bottomPanel === 'serial' ? 'active' : ''}`} type="button" title="Show or hide the Serial Monitor panel" onClick={() => { if (!bottomDockCollapsed && bottomPanel === 'serial') setBottomDockCollapsed(true); else { setBottomPanel('serial'); setBottomDockCollapsed(false); } }}>
-            Serial
-          </button>
-
         </div>
 
         <input
@@ -12898,25 +12911,17 @@ export default function App() {
                 ? 'dock-tab active'
                 : 'dock-tab'
             }
-            onClick={() => {
-              setBottomPanel('serial');
-              setBottomDockCollapsed(
-                false
-              );
-            }}
+            onClick={() => toggleBottomPanel('serial')}
           >
             Serial Monitor
             <span
+              aria-label={serialConnected ? 'Connected' : 'Closed'}
               className={
                 serialConnected
                   ? 'serial-state connected'
                   : 'serial-state'
               }
-            >
-              {serialConnected
-                ? 'Connected'
-                : 'Closed'}
-            </span>
+            />
           </button>
 
           <button
@@ -12925,36 +12930,11 @@ export default function App() {
                 ? 'dock-tab active'
                 : 'dock-tab'
             }
-            onClick={() => {
-              setBottomPanel(
-                'console'
-              );
-              setBottomDockCollapsed(
-                false
-              );
-            }}
+            onClick={() => toggleBottomPanel('console')}
           >
             Output
-            {busy ? (
-              <span className="pulse">
-                Working
-              </span>
-            ) : null}
           </button>
-
-          <button
-            className="dock-collapse-toggle secondary"
-            onClick={() =>
-              setBottomDockCollapsed(
-                current =>
-                  !current
-              )
-            }
-          >
-            {bottomDockCollapsed
-              ? 'Open Panel'
-              : 'Hide Panel'}
-          </button>
+          <span className="dock-chevron" aria-hidden="true">{bottomDockCollapsed ? '⌃' : '⌄'}</span>
         </div>
 
         {!bottomDockCollapsed ? (
@@ -12994,16 +12974,6 @@ export default function App() {
 
                 <button
                   className="secondary"
-                  onClick={() =>
-                    void quickConnectDevice()
-                  }
-                  disabled={serialBusy}
-                >
-                  Quick Connect
-                </button>
-
-                <button
-                  className="secondary"
                   onClick={
                     startSerialMonitor
                   }
@@ -13037,6 +13007,19 @@ export default function App() {
                 >
                   Clear
                 </button>
+
+                <label className="serial-autoscroll-control">
+                  <input
+                    type="checkbox"
+                    checked={serialAutoscroll}
+                    onChange={event => setSerialAutoscroll(event.target.checked)}
+                  />
+                  Autoscroll
+                </label>
+                <label className="serial-send-control">
+                  <span>Send</span>
+                  <input aria-label="Serial send box" placeholder="Type to send" disabled={!serialConnected} />
+                </label>
               </div>
 
               <pre ref={serialOutputRef}>
@@ -13046,6 +13029,10 @@ export default function App() {
             </div>
           ) : (
             <div className="dock-panel console-card dock-card">
+              <div className="output-controls">
+                <button className="secondary" onClick={() => setLog('')}>Clear</button>
+                <button className="secondary" onClick={() => void navigator.clipboard.writeText(log)}>Copy</button>
+              </div>
               <pre>{log}</pre>
             </div>
           )
