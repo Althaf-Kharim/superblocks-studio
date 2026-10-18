@@ -8865,6 +8865,31 @@ export default function App() {
     }
   }, [blocksSidebarSection]);
 
+  useEffect(() => {
+    if (!boardManagerOpen && !libraryManagerOpen) return;
+
+    const closeManagersOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('.library-manager-dialog')) {
+        return;
+      }
+      setBoardManagerOpen(false);
+      setLibraryManagerOpen(false);
+    };
+    const closeManagersOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setBoardManagerOpen(false);
+      setLibraryManagerOpen(false);
+    };
+
+    document.addEventListener('pointerdown', closeManagersOutside, true);
+    document.addEventListener('keydown', closeManagersOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeManagersOutside, true);
+      document.removeEventListener('keydown', closeManagersOnEscape);
+    };
+  }, [boardManagerOpen, libraryManagerOpen]);
+
   return (
     <div
       className={`platform-shell ${
