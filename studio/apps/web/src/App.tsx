@@ -2889,7 +2889,6 @@ export default function App() {
     setLearningMode
   ] = useState(false);
   const [openEditorMenu, setOpenEditorMenu] = useState<string | null>(null);
-  const railHoverTimerRef = useRef<number | null>(null);
   const [
     splitPaneWidth,
     setSplitPaneWidth
@@ -11261,18 +11260,6 @@ export default function App() {
               ? 'collapsed'
               : ''
           }`}
-          onMouseEnter={() => {
-            if (railHoverTimerRef.current !== null) {
-              window.clearTimeout(railHoverTimerRef.current);
-              railHoverTimerRef.current = null;
-            }
-          }}
-          onMouseLeave={() => {
-            railHoverTimerRef.current = window.setTimeout(() => {
-              setBlocksSidebarCollapsed(true);
-              railHoverTimerRef.current = null;
-            }, 200);
-          }}
         >
           <div className="sidebar-rail">
             {[
@@ -11290,16 +11277,6 @@ export default function App() {
                     ? 'active'
                     : ''
                 } section-${id}`}
-                onMouseEnter={() => {
-                  if (railHoverTimerRef.current !== null) window.clearTimeout(railHoverTimerRef.current);
-                  if (id !== 'manage' && id !== 'boards') {
-                    railHoverTimerRef.current = window.setTimeout(() => {
-                      setBlocksSidebarSection(id as BlocksSidebarSection);
-                      setBlocksSidebarCollapsed(false);
-                      railHoverTimerRef.current = null;
-                    }, 100);
-                  }
-                }}
                 onClick={() => {
                   if (id === 'boards') {
                     setBoardManagerOpen(true);
