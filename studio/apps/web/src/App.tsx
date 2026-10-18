@@ -237,6 +237,11 @@ type EditorTab =
   | 'micropython'
   | 'code';
 
+type EditorSnapshot = {
+  text: string;
+  workspaceRevision: number;
+};
+
 type EditorLayoutMode =
   | 'focus'
   | 'split';
@@ -2512,6 +2517,10 @@ export default function App() {
   const arduinoCodeRevisionRef = useRef(0);
   const activeTabRef =
     useRef<EditorTab>('blocks');
+  const workspaceRevisionRef =
+    useRef(0);
+  const editorSnapshotsRef =
+    useRef<Partial<Record<EditorTab, EditorSnapshot>>>({});
   const pythonEditorRef =
     useRef<any>(null);
   const microPythonEditorRef =
@@ -2825,6 +2834,77 @@ export default function App() {
       true;
     setMicroPythonDraftCode(nextCode);
     setMicroPythonCode(nextCode);
+  }
+
+  function editorTextForTab(tab: EditorTab): string {
+    if (tab === 'code') {
+      return code;
+    }
+    if (tab === 'python') {
+      return pythonDraftCodeRef.current;
+    }
+    if (tab === 'micropython') {
+      return microPythonDraftCodeRef.current;
+    }
+    return '';
+  }
+
+  function rememberEditorSnapshot(tab: EditorTab): void {
+    if (tab === 'blocks') {
+      return;
+    }
+
+    editorSnapshotsRef.current[tab] = {
+      text: editorTextForTab(tab),
+      workspaceRevision: workspaceRevisionRef.current
+    };
+  }
+
+  function restoreEditorSnapshot(
+    tab: EditorTab,
+    snapshot: EditorSnapshot
+  ): void {
+    if (tab === 'code') {
+      updateArduinoCode(snapshot.text, 'preserve');
+      return;
+    }
+
+    if (tab === 'python') {
+      updatePythonCode(snapshot.text, {
+        source: 'generated',
+        force: true
+      });
+      return;
+    }
+
+    if (tab === 'micropython') {
+      updateMicroPythonCode(snapshot.text, {
+        source: 'generated',
+        force: true
+      });
+    }
+  }
+
+  function invalidateEditorSnapshots(): void {
+    workspaceRevisionRef.current += 1;
+    editorSnapshotsRef.current = {};
+  }
+
+  function formatConversionNote(
+    note: string,
+    source: string
+  ): string {
+    if (/\bline\s+\d+\b/i.test(note)) {
+      return note;
+    }
+
+    const candidate = note.match(/:\s*(.+)$/)?.[1]?.trim();
+    const sourceLines = source.replace(/\r\n/g, '\n').split('\n');
+    const lineIndex = candidate
+      ? sourceLines.findIndex(line => line.includes(candidate))
+      : -1;
+
+    return `Line ${lineIndex >= 0 ? lineIndex + 1 : '—'}: ${note}`;
   }
 
   const [boards, setBoards] =
@@ -4887,7 +4967,10 @@ export default function App() {
     target:
       | 'python'
       | 'micropython'
-      | 'code'
+      | 'code',
+    options?: {
+      preserveNotes?: boolean;
+    }
   ): void {
     const workspace =
       workspaceRef.current;
@@ -4900,7 +4983,9 @@ export default function App() {
       updatePythonCode(
         workspaceToPython(workspace, { fqbn })
       );
-      setSyncNotes([]);
+      if (!options?.preserveNotes) {
+        setSyncNotes([]);
+      }
       setLog(
         'Python for Robotics regenerated from Blocks.'
       );
@@ -4913,7 +4998,9 @@ export default function App() {
           workspace
         )
       );
-      setSyncNotes([]);
+      if (!options?.preserveNotes) {
+        setSyncNotes([]);
+      }
       setLog(
         'MicroPython regenerated from Blocks.'
       );
@@ -4924,7 +5011,9 @@ export default function App() {
       workspaceToArduino(workspace),
       'generated'
     );
-    setSyncNotes([]);
+    if (!options?.preserveNotes) {
+      setSyncNotes([]);
+    }
     setLog(
       'Arduino code regenerated from Blocks.'
     );
@@ -4946,6 +5035,11 @@ export default function App() {
       setActiveTab(target);
       return;
     }
+
+    rememberEditorSnapshot(source);
+    const targetSnapshot = target === 'blocks'
+      ? undefined
+      : editorSnapshotsRef.current[target];
 
     if (source === 'code') {
       await convertArduinoEditorCode(
@@ -5005,8 +5099,22 @@ export default function App() {
       );
     }
 
-    if (target !== 'blocks') {
-      refreshFromBlocks(target);
+    if (
+      targetSnapshot &&
+      targetSnapshot.workspaceRevision ===
+        workspaceRevisionRef.current
+    ) {
+      restoreEditorSnapshot(
+        target,
+        targetSnapshot
+      );
+      setLog(
+        `Returned to the preserved ${target === 'code' ? 'C++' : target === 'micropython' ? 'MicroPython' : 'Python'} text.`
+      );
+    } else if (target !== 'blocks') {
+      refreshFromBlocks(target, {
+        preserveNotes: true
+      });
     }
 
     lastEditedSourceRef.current = target;
@@ -6501,6 +6609,7 @@ export default function App() {
       return;
     }
 
+    invalidateEditorSnapshots();
     loadingProjectRef.current = true;
 
     Blockly.Events.disable();
@@ -6799,6 +6908,7 @@ export default function App() {
         return;
       }
 
+      workspaceRevisionRef.current += 1;
       lastEditedSourceRef.current =
         'blocks';
 
@@ -7531,6 +7641,7 @@ export default function App() {
       return;
     }
 
+    invalidateEditorSnapshots();
     loadingProjectRef.current =
       true;
 
@@ -7772,6 +7883,8 @@ export default function App() {
         const source = await file.text();
         const workspace = workspaceRef.current;
 
+        invalidateEditorSnapshots();
+
         if (!source.trim()) {
           throw new Error('The selected Arduino sketch is empty.');
         }
@@ -7832,6 +7945,8 @@ export default function App() {
       if (file.name.toLowerCase().endsWith('.py')) {
         const source = await file.text();
         const workspace = workspaceRef.current;
+
+        invalidateEditorSnapshots();
         const isMicroPython = /(?:from\s+machine\s+import|import\s+machine|micropython)/i.test(source)
           || /micro|mpy/i.test(file.name);
         const diagnostics = workspace
@@ -7965,6 +8080,7 @@ export default function App() {
       return;
     }
 
+    invalidateEditorSnapshots();
     loadingProjectRef.current = true;
 
     try {
@@ -12645,7 +12761,7 @@ export default function App() {
                 <button
                   className="secondary"
                   onClick={() => {
-                    setActiveTab('code');
+                    void selectEditorTab('code');
                     setEditorLayoutMode('split');
                   }}
                 >
@@ -12913,6 +13029,10 @@ export default function App() {
                     });
                   }}
                   onChange={value => {
+                    if (suppressPythonSyncRef.current) {
+                      return;
+                    }
+                    workspaceRevisionRef.current += 1;
                     lastEditedSourceRef.current =
                       'python';
                     suppressPythonSyncRef.current =
@@ -12984,6 +13104,10 @@ export default function App() {
                     });
                   }}
                   onChange={value => {
+                    if (suppressMicroPythonSyncRef.current) {
+                      return;
+                    }
+                    workspaceRevisionRef.current += 1;
                     lastEditedSourceRef.current =
                       'micropython';
                     suppressMicroPythonSyncRef.current =
@@ -13039,6 +13163,7 @@ export default function App() {
                       return;
                     }
 
+                    workspaceRevisionRef.current += 1;
                     lastEditedSourceRef.current =
                       'code';
                     protectArduinoEditorUntilRef.current =
@@ -13077,6 +13202,29 @@ export default function App() {
               </div>
             </div>
           </div>
+
+          {activeTab !== 'blocks' && syncNotes.length ? (
+            <div
+              className={`editor-conversion-report ${isSplitMode ? 'split-editor-conversion-report' : ''}`}
+              role="status"
+              aria-live="polite"
+            >
+              <strong>Conversion report</strong>
+              <ul>
+                {syncNotes.slice(0, 8).map(note => (
+                  <li key={note}>
+                    {formatConversionNote(
+                      note,
+                      editorTextForTab(activeTab)
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {syncNotes.length > 8 ? (
+                <small>{syncNotes.length - 8} more note(s) in Sync Status.</small>
+              ) : null}
+            </div>
+          ) : null}
 
           <div
             className={

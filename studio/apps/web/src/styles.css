@@ -3280,6 +3280,42 @@ select:focus {
   border-left: 1px solid rgba(193, 214, 228, 0.74);
 }
 
+.editor-conversion-report {
+  position: absolute;
+  z-index: 120;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  max-height: 150px;
+  overflow: auto;
+  padding: 10px 14px;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: 10px;
+  color: #fef3c7;
+  background: rgba(69, 45, 12, 0.96);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+  font-size: 0.8rem;
+}
+
+.editor-conversion-report strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.editor-conversion-report ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.editor-conversion-report small {
+  display: block;
+  margin-top: 4px;
+}
+
+.split-editor-conversion-report {
+  left: calc(var(--split-pane-width, 44%) + 22px);
+}
+
 .console-card,
 .serial-card,
 .bottom-dock {
