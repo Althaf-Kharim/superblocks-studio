@@ -1206,11 +1206,11 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   content: "";
   position: absolute;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--brand-blue) 28%, transparent);
+  background: var(--line);
   transition: background 120ms ease;
 }
 .layout-resizer:hover::after,
-.layout-resizer:active::after { background: var(--brand-blue); }
+.layout-resizer:active::after { background: var(--line); }
 .sidebar-resizer { cursor: col-resize; margin-inline: -2px; }
 .sidebar-resizer::after { top: 0; bottom: 0; left: 2px; width: 2px; }
 .dock-resizer { grid-column: 1 / -1; height: 6px; cursor: row-resize; margin-bottom: -5px; }
@@ -4426,7 +4426,7 @@ body {
 .platform-shell.platform-shell-blocks .work-area { max-height: 100%; overflow: hidden; }
 .platform-shell.platform-shell-blocks .bottom-dock { height: 100%; min-height: 0; overflow: hidden; }
 .layout-resizer { touch-action: none; }
-.layout-resizer:hover::after { background: var(--brand-blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-blue) 15%, transparent); }
+.layout-resizer:hover::after { background: var(--line); box-shadow: none; }
 
 /* Bottom panel: the tab strip is the only control surface. */
 .platform-shell.platform-shell-blocks .blocks-main { grid-template-rows: minmax(0, 1fr) auto; }
