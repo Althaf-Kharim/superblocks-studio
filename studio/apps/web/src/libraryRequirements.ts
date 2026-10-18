@@ -32,7 +32,7 @@ export const libraryRequirements: LibraryRequirement[] = [
   {
     id: 'lcd-i2c',
     displayName: 'LiquidCrystal I2C',
-    installName: 'LiquidCrystal I2C',
+    installName: 'LiquidCrystal_I2C',
     includes: ['LiquidCrystal_I2C.h'],
     note: 'Controls common 16x2 I2C LCD modules.'
   },
@@ -53,7 +53,7 @@ export const libraryRequirements: LibraryRequirement[] = [
   {
     id: 'afmotor',
     displayName: 'Adafruit Motor Shield V1',
-    installName: 'AFMotor',
+    installName: 'Adafruit Motor Shield library',
     includes: ['AFMotor.h'],
     note: 'Required for older Adafruit motor shield robot car projects.'
   },
@@ -88,7 +88,7 @@ export const libraryRequirements: LibraryRequirement[] = [
   {
     id: 'rtclib',
     displayName: 'RTClib',
-    installName: 'RTClib by Adafruit',
+    installName: 'RTClib',
     includes: ['RTClib.h'],
     note: 'Reads and sets real-time clocks like the DS3231 and DS1307.'
   },
