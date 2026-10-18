@@ -1814,7 +1814,7 @@ function blockCode(
             'helperFunction'
         ).trim() || 'helperFunction';
       return (
-        line(depth, `def ${name}():`) +
+        line(depth, `def ${name}(${String(block.getFieldValue('ARGS') ?? '').trim()}):`) +
         (statementCode(
           block.getInputTargetBlock('DO'),
           depth + 1,
@@ -1840,7 +1840,7 @@ function blockCode(
           ctx
         ) || '0';
       return (
-        line(depth, `def ${name}():`) +
+        line(depth, `def ${name}(${String(block.getFieldValue('ARGS') ?? '').trim()}):`) +
         body +
         line(depth + 1, `return ${returnValue}`)
       );
@@ -2977,7 +2977,8 @@ function connectStatements(
 }
 
 function parseIndent(
-  rawLine: string
+  rawLine: string,
+  baseSpaces = 0
 ): ParsedLine {
   const match = rawLine.match(/^(\s*)/);
   const spaces =
@@ -2986,9 +2987,31 @@ function parseIndent(
       .length ?? 0;
 
   return {
-    indent: Math.floor(spaces / 2),
+    indent: Math.max(0, Math.floor((spaces - baseSpaces) / 2)),
     text: rawLine.trim()
   };
+}
+
+function parseBodyLines(rawLines: string[]): ParsedLine[] {
+  const baseSpaces = rawLines
+    .filter(line => line.trim())
+    .map(line => line.match(/^(\s*)/)?.[1]?.replace(/\t/g, '  ').length ?? 0)
+    .sort((a, b) => a - b)[0] ?? 0;
+  const indentUnit = rawLines
+    .filter(line => line.trim())
+    .map(line => line.match(/^(\s*)/)?.[1]?.replace(/\t/g, '  ').length ?? 0)
+    .map(spaces => spaces - baseSpaces)
+    .filter(spaces => spaces > 0)
+    .sort((a, b) => a - b)[0] ?? 2;
+  return rawLines.map(line => {
+    const parsed = parseIndent(line, baseSpaces);
+    const spaces = line.match(/^(\s*)/)?.[1]?.replace(/\t/g, '  ').length ?? 0;
+    return { ...parsed, indent: Math.max(0, Math.floor((spaces - baseSpaces) / indentUnit)) };
+  });
+}
+
+function isRecognizedMicroPythonImport(line: string): boolean {
+  return /^(?:import\s+(?:machine|time|network|dht|ssd1306|math|sys)|from\s+(?:machine|time|network|dht|ssd1306|math|sys)\s+import\s+)/.test(line.trim());
 }
 
 function parseSimpleStatement(
@@ -3043,6 +3066,11 @@ function parseSimpleStatement(
   if (aliasAction) {
     const alias = pinAliases.get(aliasAction[1]);
     if (alias?.kind === 'pin') {
+      if (aliasAction[2] === 'value' && !aliasAction[3].trim()) {
+        const block = newBlock(workspace, 'arduino_digital_read');
+        block.setFieldValue(alias.pin, 'PIN');
+        return block;
+      }
       const block = newBlock(
         workspace,
         'arduino_digital_write'
@@ -3061,7 +3089,7 @@ function parseSimpleStatement(
   }
 
   const sleepMatch = line.match(
-    /^sleep_ms\((.*)\)$/
+    /^(?:sleep_ms|time\.sleep_ms)\((.*)\)$/
   );
   if (sleepMatch) {
     const block = newBlock(workspace, 'arduino_delay');
@@ -3069,6 +3097,13 @@ function parseSimpleStatement(
       sleepMatch[1].trim(),
       'MS'
     );
+    return block;
+  }
+
+  const secondsSleepMatch = line.match(/^(?:sleep|time\.sleep)\((.*)\)$/);
+  if (secondsSleepMatch) {
+    const block = newBlock(workspace, 'arduino_delay');
+    block.setFieldValue(`(${secondsSleepMatch[1].trim()}) * 1000`, 'MS');
     return block;
   }
 
@@ -3532,6 +3567,42 @@ function parseStatementList(
       continue;
     }
 
+    const whileMatch = current.text.match(/^while\s+(.+):$/);
+    if (whileMatch) {
+      const block = newBlock(workspace, 'controls_whileUntil');
+      block.setFieldValue('WHILE', 'MODE');
+      block.getInput('BOOL')?.connection?.connect(
+        conditionBlockFromExpression(workspace, whileMatch[1], pinAliases).outputConnection!
+      );
+      const branch = parseStatementList(
+        workspace,
+        lines,
+        index + 1,
+        currentIndent + 1,
+        pinAliases,
+        diagnostics
+      );
+      connectStatements(block, 'DO', branch.blocks);
+      blocks.push(block);
+      index = branch.index;
+      continue;
+    }
+
+    const returnMatch = current.text.match(/^return(?:\s+(.+))?$/);
+    if (returnMatch) {
+      if (returnMatch[1]) {
+        const block = newBlock(workspace, 'arduino_return_value');
+        block.getInput('VALUE')?.connection?.connect(
+          valueBlockFromExpression(workspace, returnMatch[1], pinAliases).outputConnection!
+        );
+        blocks.push(block);
+      } else {
+        blocks.push(newBlock(workspace, 'arduino_return_statement'));
+      }
+      index += 1;
+      continue;
+    }
+
     const plusEqualsMatch = current.text.match(
       /^([A-Za-z_][A-Za-z0-9_]*)\s*\+=\s*(.+)$/
     );
@@ -3719,11 +3790,40 @@ export function loadMicroPythonIntoWorkspace(
       loopStart = index;
     }
 
-    parseSimpleStatement(
-      workspace,
-      trimmed,
-      pinAliases
-    )?.dispose(false);
+    if (loopStart < 0 && !/^\s/.test(allLines[index]) && /^while\s+True\s*:$/i.test(trimmed)) {
+      loopStart = index;
+    }
+
+    // Register common Pin/ADC aliases before parsing setup and loop bodies.
+    // The declarations usually live at module scope, while their reads and
+    // writes live inside setup() or loop().
+    parseSimpleStatement(workspace, trimmed, pinAliases)?.dispose(false);
+
+  }
+
+  const helperDefinitions: Array<{
+    name: string;
+    args: string;
+    body: string[];
+  }> = [];
+  for (let index = 0; index < allLines.length; index += 1) {
+    const definition = allLines[index].match(/^def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)\s*:$/);
+    if (!definition || /^(setup|loop)$/i.test(definition[1])) continue;
+    const body: string[] = [];
+    let end = index + 1;
+    while (end < allLines.length && (!allLines[end].trim() || /^\s+/.test(allLines[end]))) {
+      body.push(allLines[end]);
+      end += 1;
+    }
+    helperDefinitions.push({ name: definition[1], args: definition[2].trim(), body });
+    index = end - 1;
+  }
+
+  for (const line of allLines) {
+    const trimmed = line.trim();
+    if (/^(?:import\s|from\s)/.test(trimmed) && !isRecognizedMicroPythonImport(trimmed)) {
+      diagnostics.push(`Unsupported import kept as source text: ${trimmed}`);
+    }
   }
 
   const setupLines = (
@@ -3734,14 +3834,29 @@ export function loadMicroPythonIntoWorkspace(
             ? loopStart
             : allLines.length
         )
-      : []
-  ).map(parseIndent);
+      : loopStart >= 0 ? allLines.slice(0, loopStart) : allLines
+  );
 
   const loopLines = (
     loopStart >= 0
       ? allLines.slice(loopStart + 1)
       : []
-  ).map(parseIndent);
+  );
+  const loopDefinition =
+    loopStart >= 0 &&
+    /^def\s+loop\s*\(\s*\)\s*:$/i.test(allLines[loopStart].trim());
+  if (loopDefinition) {
+    let loopEnd = loopStart + 1;
+    while (
+      loopEnd < allLines.length &&
+      (!allLines[loopEnd].trim() || /^\s+/.test(allLines[loopEnd]))
+    ) {
+      loopEnd += 1;
+    }
+    loopLines.splice(0, loopLines.length, ...allLines
+      .slice(loopStart + 1, loopEnd)
+      .filter(line => line.trim()));
+  }
 
   Blockly.Events.disable();
   workspace.clear();
@@ -3749,17 +3864,17 @@ export function loadMicroPythonIntoWorkspace(
 
   const setupBranch = parseStatementList(
     workspace,
-    setupLines,
+    parseBodyLines(setupLines),
     0,
-    1,
+    0,
     pinAliases,
     diagnostics
   );
   const loopBranch = parseStatementList(
     workspace,
-    loopLines,
+    parseBodyLines(loopLines),
     0,
-    1,
+    0,
     pinAliases,
     diagnostics
   );
@@ -3786,6 +3901,32 @@ export function loadMicroPythonIntoWorkspace(
       'DO',
       loopBranch.blocks
     );
+    for (const helper of helperDefinitions) {
+      const parsed = parseStatementList(
+        workspace,
+        parseBodyLines(helper.body),
+        0,
+        0,
+        pinAliases,
+        diagnostics
+      );
+      const last = parsed.blocks.at(-1);
+      const returnValue = last?.type === 'arduino_return_value'
+        ? last.getInputTargetBlock('VALUE')
+        : null;
+      if (last?.type === 'arduino_return_value') parsed.blocks.pop();
+      const definitionBlock = newBlock(
+        workspace,
+        returnValue ? 'arduino_function_definition_value' : 'arduino_function_definition_void'
+      );
+      definitionBlock.setFieldValue(helper.name, 'NAME');
+      definitionBlock.setFieldValue(helper.args, 'ARGS');
+      connectStatements(definitionBlock, 'DO', parsed.blocks);
+      if (returnValue) {
+        definitionBlock.getInput('RETURN')?.connection?.connect(returnValue.outputConnection!);
+      }
+      definitionBlock.moveBy(60, 260 + helperDefinitions.indexOf(helper) * 120);
+    }
     workspace.cleanUp();
   } finally {
     Blockly.Events.enable();
