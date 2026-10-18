@@ -2278,6 +2278,8 @@ export default function App() {
     } | null>(null);
   const serialOutputRef =
     useRef<HTMLPreElement>(null);
+  const serialFollowOutputRef =
+    useRef(true);
   const aiWebcamVideoRef =
     useRef<HTMLVideoElement>(null);
   const aiWebcamCanvasRef =
@@ -2643,12 +2645,15 @@ export default function App() {
 
   const [serialBaud, setSerialBaud] =
     useState('9600');
+  const [serialLineEnding, setSerialLineEnding] =
+    useState<'none' | 'newline' | 'carriage' | 'both'>('newline');
+  const [serialSendText, setSerialSendText] =
+    useState('');
 
   const [
     serialOutput,
     setSerialOutput
   ] = useState('');
-  const [serialAutoscroll, setSerialAutoscroll] = useState(true);
   const [
     bottomPanel,
     setBottomPanel
@@ -6959,14 +6964,11 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (!serialAutoscroll) return;
-    serialOutputRef.current?.scrollTo({
-      top:
-        serialOutputRef.current
-          .scrollHeight,
-      behavior: 'smooth'
-    });
-  }, [serialOutput, serialAutoscroll]);
+    if (!serialFollowOutputRef.current) return;
+    const output = serialOutputRef.current;
+    if (!output) return;
+    output.scrollTop = output.scrollHeight;
+  }, [serialOutput]);
 
   useEffect(() => {
     if (!aiWebcamOpen) {
@@ -7960,6 +7962,32 @@ export default function App() {
         'serial',
         'Closed serial monitor.'
       );
+    }
+  }
+
+  async function sendSerialMessage(): Promise<void> {
+    if (!serialConnected || !serialSendText) return;
+
+    const suffix = {
+      none: '',
+      newline: '\n',
+      carriage: '\r',
+      both: '\r\n'
+    }[serialLineEnding];
+
+    try {
+      const response = await fetch(`${API_BASE}/api/serial/write`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: `${serialSendText}${suffix}` })
+      });
+      if (!response.ok) {
+        const data = (await response.json()) as { message?: string };
+        throw new Error(data.message ?? 'Could not send serial data.');
+      }
+      setSerialSendText('');
+    } catch (error) {
+      setLog(error instanceof Error ? error.message : 'Could not send serial data.');
     }
   }
 
@@ -12938,105 +12966,77 @@ export default function App() {
           >
             Output
           </button>
+          <div className="dock-tab-actions">
+            {bottomPanel === 'serial' ? (
+              <button className="dock-icon-button" aria-label="Clear serial monitor" title="Clear" onClick={() => setSerialOutput('')} disabled={serialBusy}>⌫</button>
+            ) : (
+              <>
+                <button className="dock-icon-button" aria-label="Clear output" title="Clear" onClick={() => setLog('')}>⌫</button>
+                <button className="dock-icon-button" aria-label="Copy output" title="Copy" onClick={() => void navigator.clipboard.writeText(log)}>⧉</button>
+              </>
+            )}
+          </div>
           <span className="dock-chevron" aria-hidden="true">{bottomDockCollapsed ? '⌃' : '⌄'}</span>
         </div>
 
         {!bottomDockCollapsed ? (
           bottomPanel === 'serial' ? (
             <div className="dock-panel serial-card dock-card">
-              <div className="serial-controls">
-                <label>
-                  Baud
-
-                  <select
-                    value={serialBaud}
-                    onChange={event =>
-                      setSerialBaud(
-                        event.target.value
-                      )
-                    }
-                    disabled={
-                      serialBusy ||
-                      serialConnected
-                    }
-                  >
-                    {[
-                      '9600',
-                      '19200',
-                      '57600',
-                      '115200'
-                    ].map(baud => (
-                      <option
-                        key={baud}
-                        value={baud}
-                      >
-                        {baud}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <button
-                  className="secondary"
-                  onClick={
-                    startSerialMonitor
-                  }
-                  disabled={
-                    serialBusy ||
-                    serialConnected
-                  }
-                >
-                  Open
-                </button>
-
-                <button
-                  className="secondary"
-                  onClick={
-                    stopSerialMonitor
-                  }
-                  disabled={
-                    serialBusy ||
-                    !serialConnected
-                  }
-                >
-                  Close
-                </button>
-
-                <button
-                  className="secondary"
-                  onClick={() =>
-                    setSerialOutput('')
-                  }
-                  disabled={serialBusy}
-                >
-                  Clear
-                </button>
-
-                <label className="serial-autoscroll-control">
+              <div className="serial-toolbar">
+                <label className="serial-message-box">
+                  <span className="sr-only">Serial message</span>
                   <input
-                    type="checkbox"
-                    checked={serialAutoscroll}
-                    onChange={event => setSerialAutoscroll(event.target.checked)}
+                    aria-label="Serial message"
+                    value={serialSendText}
+                    onChange={event => setSerialSendText(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter') void sendSerialMessage();
+                    }}
+                    placeholder="Type a message and press Enter"
+                    disabled={!serialConnected || serialBusy}
                   />
-                  Autoscroll
                 </label>
-                <label className="serial-send-control">
-                  <span>Send</span>
-                  <input aria-label="Serial send box" placeholder="Type to send" disabled={!serialConnected} />
-                </label>
+                <div className="serial-toolbar-right">
+                  <label>
+                    <span className="sr-only">Line ending</span>
+                    <select aria-label="Line ending" value={serialLineEnding} onChange={event => setSerialLineEnding(event.target.value as typeof serialLineEnding)}>
+                      <option value="none">No line ending</option>
+                      <option value="newline">Newline</option>
+                      <option value="carriage">Carriage return</option>
+                      <option value="both">Both</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span className="sr-only">Baud rate</span>
+                    <select aria-label="Baud rate" value={serialBaud} onChange={event => setSerialBaud(event.target.value)} disabled={serialBusy || serialConnected}>
+                      {['9600', '19200', '57600', '115200'].map(baud => <option key={baud} value={baud}>{baud}</option>)}
+                    </select>
+                  </label>
+                  <button
+                    className="serial-connect-toggle"
+                    aria-label={serialConnected ? 'Close serial monitor' : 'Open serial monitor'}
+                    title={serialConnected ? 'Close serial monitor' : 'Open serial monitor'}
+                    onClick={() => void (serialConnected ? stopSerialMonitor() : startSerialMonitor())}
+                    disabled={serialBusy}
+                  >
+                    {serialConnected ? '⏏' : '🔌'}
+                  </button>
+                </div>
               </div>
 
-              <pre ref={serialOutputRef}>
+              <pre
+                ref={serialOutputRef}
+                onScroll={event => {
+                  const output = event.currentTarget;
+                  serialFollowOutputRef.current = output.scrollHeight - output.scrollTop - output.clientHeight <= 8;
+                }}
+              >
                 {serialOutput ||
                   'Open the monitor after upload to read Serial.println output.'}
               </pre>
             </div>
           ) : (
             <div className="dock-panel console-card dock-card">
-              <div className="output-controls">
-                <button className="secondary" onClick={() => setLog('')}>Clear</button>
-                <button className="secondary" onClick={() => void navigator.clipboard.writeText(log)}>Copy</button>
-              </div>
               <pre>{log}</pre>
             </div>
           )

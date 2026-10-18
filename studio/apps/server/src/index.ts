@@ -66,6 +66,10 @@ type SerialPayload = {
   baud?: unknown;
 };
 
+type SerialWritePayload = {
+  data?: unknown;
+};
+
 type LibraryInstallPayload = {
   name?: unknown;
 };
@@ -191,6 +195,14 @@ function validateSerialPayload(body: SerialPayload): { fqbn: string; port: strin
   }
 
   return { fqbn, port, baud };
+}
+
+function validateSerialWritePayload(body: SerialWritePayload): string {
+  const data = typeof body.data === 'string' ? body.data : '';
+  if (!data || data.length > 2000) {
+    throw new Error('Serial data is empty or too large.');
+  }
+  return data;
 }
 
 function validateLibraryName(body: LibraryInstallPayload): string {
@@ -822,6 +834,23 @@ app.get('/api/serial/read', async (_request: Request, response: Response) => {
     baud: serialSession.baud,
     output
   });
+});
+
+app.post('/api/serial/write', async (request: Request, response: Response) => {
+  try {
+    const data = validateSerialWritePayload(request.body as SerialWritePayload);
+    if (!serialSession) {
+      response.status(409).json({ ok: false, message: 'Serial monitor is closed.' });
+      return;
+    }
+    serialSession.process.stdin.write(data);
+    response.json({ ok: true });
+  } catch (error) {
+    response.status(400).json({
+      ok: false,
+      message: error instanceof Error ? error.message : 'Could not send serial data.'
+    });
+  }
 });
 
 app.post('/api/serial/stop', async (_request: Request, response: Response) => {
