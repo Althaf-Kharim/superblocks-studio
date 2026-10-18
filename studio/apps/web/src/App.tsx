@@ -74,6 +74,11 @@ function corePlatformForFqbn(fqbn: string): string {
   return fqbn.split(':').slice(0, 2).join(':');
 }
 
+function boardFamilyForFqbn(fqbn: string): string {
+  const platform = corePlatformForFqbn(fqbn);
+  return BOARD_MANAGER_CORES.find(core => core.platform === platform)?.family ?? 'Other boards';
+}
+
 function coreIdsFromResponse(cores: unknown): string[] {
   const entries = Array.isArray(cores)
     ? cores
@@ -2690,6 +2695,29 @@ export default function App() {
 
   const [port, setPort] =
     useState('');
+  const [portWarning, setPortWarning] =
+    useState('');
+  const [manualPortMode, setManualPortMode] =
+    useState(false);
+  const [deviceBoardSearch, setDeviceBoardSearch] =
+    useState('');
+  const [favoriteBoards, setFavoriteBoards] =
+    useState<string[]>(() => {
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem('sb.device.favorites') ?? '[]');
+        return Array.isArray(parsed) ? parsed.filter(item => typeof item === 'string') : [];
+      } catch {
+        return [];
+      }
+    });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('sb.device.favorites', JSON.stringify(favoriteBoards));
+    } catch {
+      // Device favourites are optional when browser storage is unavailable.
+    }
+  }, [favoriteBoards]);
 
   const [log, setLog] = useState(
     'Ready. Create a project or drag blocks into the workspace.'
@@ -3432,6 +3460,16 @@ export default function App() {
       };
     }, [activeAiProject]);
 
+  const selectedCorePlatform = useMemo(
+    () => corePlatformForFqbn(fqbn),
+    [fqbn]
+  );
+
+  const selectedCoreInstalled = useMemo(
+    () => installedCorePlatforms.some(platform => platform === selectedCorePlatform),
+    [installedCorePlatforms, selectedCorePlatform]
+  );
+
   const selectedBoard = useMemo(
     () =>
       boards.find(
@@ -3440,6 +3478,43 @@ export default function App() {
       ),
     [boards, fqbn]
   );
+
+  const filteredDeviceBoards = useMemo(() => {
+    const query = deviceBoardSearch.trim().toLowerCase();
+    return [...boards]
+      .filter(board => !query || `${board.name} ${board.fqbn}`.toLowerCase().includes(query))
+      .sort((left, right) => {
+        const leftFavourite = favoriteBoards.includes(left.fqbn) ? 0 : 1;
+        const rightFavourite = favoriteBoards.includes(right.fqbn) ? 0 : 1;
+        return leftFavourite - rightFavourite || left.name.localeCompare(right.name);
+      });
+  }, [boards, deviceBoardSearch, favoriteBoards]);
+
+  const deviceStatus = useMemo(() => {
+    if (buildStatus === 'detecting') {
+      return { label: 'Checking connected boards…', detail: 'Reading the detected ports.', tone: 'checking' };
+    }
+    if (buildStatus === 'error') {
+      return { label: 'Error', detail: log.split('\n')[0] || 'Board detection failed.', tone: 'error' };
+    }
+    if (portWarning) {
+      return { label: 'Selected port is missing', detail: portWarning, tone: 'warning' };
+    }
+    if (!port.trim()) {
+      return { label: 'No port selected', detail: 'Connect a board or choose a port.', tone: 'empty' };
+    }
+    if (!selectedBoard) {
+      return { label: 'No board found', detail: `${port.trim()} is available, but its board is not identified.`, tone: 'empty' };
+    }
+    if (!selectedCoreInstalled) {
+      return { label: 'Core missing', detail: `${selectedCorePlatform} needs installation before building.`, tone: 'warning' };
+    }
+    return {
+      label: serialConnected ? 'Serial monitor open' : 'Ready',
+      detail: `${selectedBoard.name} on ${port.trim()}`,
+      tone: 'ready'
+    };
+  }, [buildStatus, log, port, portWarning, selectedBoard, selectedCoreInstalled, selectedCorePlatform, serialConnected]);
 
   const boardProfile = useMemo(
     () => findBoardProfile(fqbn),
@@ -3497,16 +3572,6 @@ export default function App() {
       return [...suggestedLibraries, ...installedLibraries];
     },
     [requiredLibraries, installedLibraryNames]
-  );
-
-  const selectedCorePlatform = useMemo(
-    () => corePlatformForFqbn(fqbn),
-    [fqbn]
-  );
-
-  const selectedCoreInstalled = useMemo(
-    () => installedCorePlatforms.some(platform => platform === selectedCorePlatform),
-    [installedCorePlatforms, selectedCorePlatform]
   );
 
   const visibleBoardManagerCores = useMemo(() => {
@@ -6225,6 +6290,7 @@ export default function App() {
     setPort(
       project.board.port || ''
     );
+    setManualPortMode(false);
 
     updateArduinoCode(
       nextCode,
@@ -7190,37 +7256,16 @@ export default function App() {
   }, [aiWebcamOpen]);
 
   useEffect(() => {
-    if (port.trim()) {
-      const portStillKnown =
-        boards.some(
-          board =>
-            board.port ===
-              port.trim() &&
-            board.fqbn === fqbn
-        );
-
-      if (portStillKnown) {
-        return;
-      }
+    if (!port.trim() || manualPortMode) {
+      setPortWarning('');
+      return;
     }
 
-    const preferredMatch =
-      boards.find(
-        board =>
-          board.fqbn === fqbn &&
-          board.port
-      );
+    const portStillKnown = detectedPorts.some(item => item.address === port.trim())
+      || boards.some(board => board.port === port.trim() && board.fqbn === fqbn);
 
-    if (
-      preferredMatch?.port &&
-      preferredMatch.port !==
-        port
-    ) {
-      setPort(
-        preferredMatch.port
-      );
-    }
-  }, [boards, fqbn, port]);
+    setPortWarning(portStillKnown ? '' : `Port ${port.trim()} is no longer detected. Choose another port or refresh detection.`);
+  }, [boards, detectedPorts, fqbn, manualPortMode, port]);
 
   function createNewProject(): void {
     if (
@@ -7258,6 +7303,7 @@ export default function App() {
     );
 
     setPort('');
+    setManualPortMode(false);
 
     updateArduinoCode(
       workspaceToArduino(
@@ -7970,6 +8016,7 @@ export default function App() {
 
       if (preferredPort) {
         setPort(preferredPort);
+        setManualPortMode(false);
       }
 
       if (!silent) {
@@ -11071,12 +11118,12 @@ export default function App() {
           </button>
 
           <label className="top-select-label">Board
-            <select aria-label="Board selector" value={fqbn} onChange={event => { const next = event.target.value; setFqbn(next); const match = boards.find(board => board.fqbn === next && board.port); if (match?.port) setPort(match.port); setDirty(true); }}>
+            <select aria-label="Board selector" value={fqbn} onChange={event => { const next = event.target.value; setFqbn(next); const match = boards.find(board => board.fqbn === next && board.port); if (match?.port) { setManualPortMode(false); setPort(match.port); } setDirty(true); }}>
               {boards.map((board, index) => <option key={`top-board-${board.fqbn}-${board.port ?? index}`} value={board.fqbn}>{board.name}</option>)}
             </select>
           </label>
           <label className="top-select-label top-port-label">Port
-            <input aria-label="Serial port selector" list="serial-port-options" value={port} onChange={event => { setPort(event.target.value); setDirty(true); }} placeholder="Select port" spellCheck={false} />
+            <input aria-label="Serial port selector" list="serial-port-options" value={port} onChange={event => { setManualPortMode(true); setPort(event.target.value); setDirty(true); }} placeholder="Select port" spellCheck={false} />
           </label>
 
           <button
@@ -11425,91 +11472,96 @@ export default function App() {
                       Device
                     </div>
 
-                    <div className="selected-board blocks-status-card">
+                    <div className={`device-status-card ${deviceStatus.tone}`}>
                       <span>Status</span>
-                      <strong>
-                        {selectedBoard?.name ??
-                          'Custom board'}
-                      </strong>
-                      <small>
-                        {
-                          buildStatusLabel
-                        }
-                      </small>
+                      <strong>{deviceStatus.label}</strong>
+                      <small>{deviceStatus.detail}</small>
                     </div>
 
+                    <div className="device-field-heading">
+                      <label htmlFor="device-board-search">Board</label>
+                      <button
+                        type="button"
+                        className="device-favourite-toggle"
+                        title={selectedBoard && favoriteBoards.includes(selectedBoard.fqbn) ? 'Remove board favourite' : 'Favourite selected board'}
+                        aria-label={selectedBoard && favoriteBoards.includes(selectedBoard.fqbn) ? 'Remove board favourite' : 'Favourite selected board'}
+                        onClick={() => {
+                          if (!selectedBoard) return;
+                          setFavoriteBoards(current => current.includes(selectedBoard.fqbn)
+                            ? current.filter(item => item !== selectedBoard.fqbn)
+                            : [...current, selectedBoard.fqbn]);
+                        }}
+                      >
+                        {selectedBoard && favoriteBoards.includes(selectedBoard.fqbn) ? '★' : '☆'}
+                      </button>
+                    </div>
+                    <input
+                      id="device-board-search"
+                      className="device-board-search"
+                      value={deviceBoardSearch}
+                      onChange={event => setDeviceBoardSearch(event.target.value)}
+                      placeholder="Search boards"
+                      aria-label="Search boards"
+                    />
+                    <select
+                      value={fqbn}
+                      aria-label="Board selector"
+                      onChange={event => {
+                        const nextFqbn = event.target.value;
+                        setFqbn(nextFqbn);
+                        const match = boards.find(board => board.fqbn === nextFqbn && board.port);
+                        if (match?.port) {
+                          setPort(match.port);
+                          setManualPortMode(false);
+                        }
+                        setDirty(true);
+                      }}
+                    >
+                      {Array.from(new Set(filteredDeviceBoards.map(board => boardFamilyForFqbn(board.fqbn)))).map(family => (
+                        <optgroup key={family} label={family}>
+                          {filteredDeviceBoards.filter(board => boardFamilyForFqbn(board.fqbn) === family).map(board => (
+                            <option key={board.fqbn} value={board.fqbn}>
+                              {favoriteBoards.includes(board.fqbn) ? '★ ' : ''}{board.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+
                     <label>
-                      Board
+                      Port
                       <select
-                        value={fqbn}
+                        value={manualPortMode ? '__manual__' : port}
+                        aria-label="Detected port selector"
+                        onFocus={() => void detectBoards(true)}
                         onChange={event => {
-                          const nextFqbn =
-                            event.target
-                              .value;
-
-                          setFqbn(
-                            nextFqbn
-                          );
-
-                          const match =
-                            boards.find(
-                              board =>
-                                board.fqbn ===
-                                  nextFqbn &&
-                                board.port
-                            );
-
-                          if (
-                            match?.port
-                          ) {
-                            setPort(
-                              match.port
-                            );
+                          if (event.target.value === '__manual__') {
+                            setManualPortMode(true);
+                            setPort('');
+                          } else {
+                            setManualPortMode(false);
+                            setPort(event.target.value);
                           }
-
                           setDirty(true);
                         }}
                       >
-                        {boards.map(
-                          (
-                            board,
-                            index
-                          ) => (
-                            <option
-                              key={`sidebar-${board.fqbn}-${
-                                board.port ??
-                                index
-                              }`}
-                              value={
-                                board.fqbn
-                              }
-                            >
-                              {board.name}
-                              {board.port
-                                ? ` - ${board.port}`
-                                : ''}
-                            </option>
-                          )
-                        )}
+                        <option value="">{detectedPorts.length ? 'Select a detected port' : 'No ports found. Plug in your board'}</option>
+                        {detectedPorts.map(portOption => (
+                          <option key={portOption.address} value={portOption.address}>{portOption.address} · {portOption.label}</option>
+                        ))}
+                        <option value="__manual__">Type a port…</option>
                       </select>
                     </label>
-
-                    <label>
-                      Serial port
+                    {manualPortMode ? (
                       <input
-                        list="serial-port-options"
                         value={port}
-                        onChange={event => {
-                          setPort(
-                            event.target
-                              .value
-                          );
-                          setDirty(true);
-                        }}
+                        onChange={event => { setPort(event.target.value); setDirty(true); }}
                         placeholder="COM3 or /dev/ttyUSB0"
+                        aria-label="Type a serial port"
                         spellCheck={false}
                       />
-                    </label>
+                    ) : null}
+                    {portWarning ? <p className="device-port-warning">{portWarning}</p> : null}
 
                     <div className="blocks-status-card board-core-card">
                       <span>Board core</span>
@@ -11613,56 +11665,6 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="sidebar-panel compact">
-                    <div className="sidebar-panel-title">
-                      Board Manager
-                    </div>
-
-                    <div className="board-manager-list">
-                      {boards.map(
-                        (
-                          board,
-                          index
-                        ) => (
-                          <button
-                            key={`board-manager-${board.fqbn}-${
-                              board.port ??
-                              index
-                            }`}
-                            className={`board-manager-item secondary ${
-                              fqbn ===
-                              board.fqbn
-                                ? 'active'
-                                : ''
-                            }`}
-                            onClick={() => {
-                              setFqbn(
-                                board.fqbn
-                              );
-                              if (
-                                board.port
-                              ) {
-                                setPort(
-                                  board.port
-                                );
-                              }
-                            }}
-                          >
-                            <strong>
-                              {board.name}
-                            </strong>
-                            <span>
-                              {board.fqbn}
-                            </span>
-                            <span>
-                              {board.port ??
-                                'No detected port'}
-                            </span>
-                          </button>
-                        )
-                      )}
-                    </div>
-                  </div>
                 </>
               ) : null}
 
