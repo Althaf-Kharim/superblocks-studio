@@ -23,8 +23,9 @@ async function cppLanguage(): Promise<Language> {
 }
 
 export async function parseArduinoSyntaxTree(source: string): Promise<ArduinoSyntaxNode[]> {
+  const language = await cppLanguage();
   const parser = new Parser();
-  parser.setLanguage(await cppLanguage());
+  parser.setLanguage(language);
   const tree = parser.parse(source);
   if (!tree) {
     parser.delete();
