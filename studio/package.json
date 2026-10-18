@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "concurrently -n WEB,SERVER -c auto \"npm run dev -w @superblocks/web\" \"npm run dev -w @superblocks/server\"",
-    "dev:web": "npm run dev -w @superblocks/web",
+    "dev:web": "concurrently -n WEB,SERVER -c auto \"npm run dev -w @superblocks/web\" \"npm run dev -w @superblocks/server\"",
     "dev:server": "npm run dev -w @superblocks/server",
     "build": "npm run build -w @superblocks/web && npm run build -w @superblocks/server",
     "verify:activities": "node scripts/verify-activity-corpus.mjs",
