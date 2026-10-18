@@ -1751,6 +1751,18 @@ function safeFileName(value: string): string {
   return cleaned || 'untitled-project';
 }
 
+const WINDOWS_INVALID_PROJECT_NAME_CHARS = /[<>:"/\\|?*\u0000-\u001F]/g;
+
+function normalizeProjectName(value: string): string {
+  const normalized = value
+    .replace(WINDOWS_INVALID_PROJECT_NAME_CHARS, '-')
+    .trim()
+    .replace(/[. ]+$/g, '')
+    .trim();
+
+  return normalized || 'Untitled Project';
+}
+
 function downloadFile(
   fileName: string,
   content: string,
@@ -2469,6 +2481,81 @@ export default function App() {
     setProjectName
   ] = useState('Untitled Project');
 
+  const [projectNameDraft, setProjectNameDraft] =
+    useState('Untitled Project');
+  const [projectNameEditing, setProjectNameEditing] =
+    useState(false);
+  const projectNameTitleRef =
+    useRef<HTMLDivElement | null>(null);
+  const projectNameInputRef =
+    useRef<HTMLInputElement | null>(null);
+  const renameTimerRef =
+    useRef<number | null>(null);
+
+  function beginProjectNameEdit(): void {
+    if (renameTimerRef.current !== null) {
+      window.clearTimeout(renameTimerRef.current);
+      renameTimerRef.current = null;
+    }
+    setProjectNameDraft(projectName);
+    setProjectNameEditing(true);
+  }
+
+  function scheduleProjectNameEdit(): void {
+    if (renameTimerRef.current !== null) {
+      window.clearTimeout(renameTimerRef.current);
+    }
+    renameTimerRef.current = window.setTimeout(() => {
+      renameTimerRef.current = null;
+      beginProjectNameEdit();
+    }, 260);
+  }
+
+  function commitProjectName(value = projectNameDraft): void {
+    const nextName = normalizeProjectName(value);
+    setProjectName(nextName);
+    setProjectNameDraft(nextName);
+    setProjectNameEditing(false);
+    setDirty(true);
+  }
+
+  function cancelProjectNameEdit(): void {
+    setProjectNameDraft(projectName);
+    setProjectNameEditing(false);
+  }
+
+  useEffect(() => {
+    if (!projectNameEditing) {
+      setProjectNameDraft(projectName);
+    }
+  }, [projectName, projectNameEditing]);
+
+  useEffect(() => {
+    if (!projectNameEditing) {
+      return;
+    }
+    const input = projectNameInputRef.current;
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  }, [projectNameEditing]);
+
+  useEffect(() => {
+    if (!projectNameEditing) {
+      return;
+    }
+    const onOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && projectNameTitleRef.current?.contains(target)) {
+        return;
+      }
+      commitProjectName();
+    };
+    document.addEventListener('pointerdown', onOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown);
+  }, [projectNameEditing, projectNameDraft]);
+
   const [code, setCode] =
     useState(EMPTY_ARDUINO_CODE);
 
@@ -3086,9 +3173,16 @@ export default function App() {
   }, [paletteWidth, flyoutWidth]);
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName) || target.closest('.monaco-editor'))) return;
+      const isTextEntry = Boolean(target && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName) || target.closest('.monaco-editor')));
+      if (event.key === 'F2') {
+        if (isTextEntry) return;
+        event.preventDefault();
+        beginProjectNameEdit();
+        return;
+      }
+      if (!event.ctrlKey && !event.metaKey) return;
+      if (isTextEntry) return;
       const key = event.key.toLowerCase();
       if (key === 's') { event.preventDefault(); void saveProject(); }
       else if (key === 'o') { event.preventDefault(); requestOpenProject(); }
@@ -3097,7 +3191,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
-  }, [saveProject, undoWorkspace, redoWorkspace]);
+  }, [saveProject, undoWorkspace, redoWorkspace, projectName]);
   useEffect(() => {
     const closeMenus = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpenEditorMenu(null);
@@ -4544,8 +4638,7 @@ export default function App() {
       version: 1,
 
       name:
-        projectName.trim() ||
-        'Untitled Project',
+        normalizeProjectName(projectName),
 
       board: {
         fqbn,
@@ -6294,8 +6387,7 @@ export default function App() {
           );
 
     setProjectName(
-      project.name ||
-        'Untitled Project'
+      normalizeProjectName(project.name || '')
     );
 
     setFqbn(
@@ -11034,8 +11126,53 @@ export default function App() {
 
         </div>
 
-        <div className="top-project-title" title={projectName}>
-          <strong>{projectName}</strong>
+        <div
+          ref={projectNameTitleRef}
+          className={`top-project-title ${projectNameEditing ? 'is-editing' : ''}`}
+          title={projectNameEditing ? undefined : projectName}
+          onClick={() => {
+            if (!projectNameEditing) {
+              scheduleProjectNameEdit();
+            }
+          }}
+        >
+          {projectNameEditing ? (
+            <input
+              ref={projectNameInputRef}
+              className="project-name-inline-input"
+              value={projectNameDraft}
+              maxLength={80}
+              aria-label="Project name"
+              onClick={event => event.stopPropagation()}
+              onChange={event => setProjectNameDraft(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  commitProjectName();
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  cancelProjectNameEdit();
+                }
+              }}
+              spellCheck={false}
+            />
+          ) : (
+            <>
+              <strong>{projectName}</strong>
+              <button
+                type="button"
+                className="project-name-rename-button"
+                aria-label="Rename (F2)"
+                title="Rename (F2)"
+                onClick={event => {
+                  event.stopPropagation();
+                  beginProjectNameEdit();
+                }}
+              >
+                <span aria-hidden="true">✎</span>
+              </button>
+            </>
+          )}
           <span className={`project-save-indicator ${dirty ? 'dirty' : ''}`} aria-label={dirty ? 'Unsaved changes' : 'Saved'} />
         </div>
 
@@ -11362,6 +11499,18 @@ export default function App() {
                         onChange={event => {
                           setProjectName(event.target.value);
                           setDirty(true);
+                        }}
+                        onBlur={() => {
+                          const nextName = normalizeProjectName(projectName);
+                          if (nextName !== projectName) {
+                            setProjectName(nextName);
+                            setDirty(true);
+                          }
+                        }}
+                        onKeyDown={event => {
+                          if (event.key === 'Enter') {
+                            event.currentTarget.blur();
+                          }
                         }}
                         spellCheck={false}
                       />

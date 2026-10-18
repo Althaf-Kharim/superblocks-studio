@@ -3910,6 +3910,7 @@ body {
 }
 
 .top-project-title {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3922,10 +3923,54 @@ body {
   white-space: nowrap;
 }
 .top-project-title strong {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 12px;
   font-weight: 700;
+}
+.project-name-rename-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 21px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .15s ease, color .15s ease, background .15s ease;
+}
+.top-project-title:hover .project-name-rename-button,
+.top-project-title:focus-within .project-name-rename-button {
+  opacity: 1;
+}
+.project-name-rename-button:hover,
+.project-name-rename-button:focus-visible {
+  color: var(--brand-blue);
+  background: var(--studio-soft);
+  outline: none;
+}
+.project-name-inline-input {
+  width: min(165px, 100%);
+  min-width: 0;
+  height: 27px;
+  padding: 3px 7px;
+  border: 1px solid var(--brand-blue);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface-strong);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  outline: 2px solid rgba(55, 122, 255, .18);
+}
+.top-project-title.is-editing {
+  overflow: visible;
 }
 .project-save-indicator,
 .board-status-dot {
