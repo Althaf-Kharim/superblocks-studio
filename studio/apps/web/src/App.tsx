@@ -118,6 +118,7 @@ function coreVersionsFromResponse(cores: unknown): Record<string, string> {
 type PortOption = {
   address: string;
   label: string;
+  boardName?: string;
 };
 
 type BlocksSidebarSection =
@@ -381,12 +382,68 @@ const presetBoards: BoardOption[] = [
     fqbn: 'arduino:avr:uno'
   },
   {
+    name: 'Arduino Nano',
+    fqbn: 'arduino:avr:nano'
+  },
+  {
+    name: 'Arduino Mega 2560',
+    fqbn: 'arduino:avr:mega'
+  },
+  {
+    name: 'UNO R4 Minima',
+    fqbn: 'arduino:renesas_uno:unor4minima'
+  },
+  {
+    name: 'UNO R4 WiFi',
+    fqbn: 'arduino:renesas_uno:unor4wifi'
+  },
+  {
+    name: 'Nano 33 IoT',
+    fqbn: 'arduino:samd:nano_33_iot'
+  },
+  {
+    name: 'MKR WiFi 1010',
+    fqbn: 'arduino:samd:mkrwifi1010'
+  },
+  {
     name: 'ESP32 Dev Module',
     fqbn: 'esp32:esp32:esp32'
   },
   {
     name: 'ESP32-CAM AI Thinker',
     fqbn: 'esp32:esp32:esp32cam'
+  },
+  {
+    name: 'ESP32-S3 Dev Module',
+    fqbn: 'esp32:esp32:esp32s3'
+  },
+  {
+    name: 'ESP32-C3 Dev Module',
+    fqbn: 'esp32:esp32:esp32c3'
+  },
+  {
+    name: 'NodeMCU 1.0',
+    fqbn: 'esp8266:esp8266:nodemcuv2'
+  },
+  {
+    name: 'LOLIN D1 mini',
+    fqbn: 'esp8266:esp8266:d1_mini'
+  },
+  {
+    name: 'Raspberry Pi Pico',
+    fqbn: 'rp2040:rp2040:rpipico'
+  },
+  {
+    name: 'Raspberry Pi Pico W',
+    fqbn: 'rp2040:rp2040:rpipicow'
+  },
+  {
+    name: 'Raspberry Pi Pico 2',
+    fqbn: 'rp2040:rp2040:rpipico2'
+  },
+  {
+    name: 'Generic STM32F1 series',
+    fqbn: 'STMicroelectronics:stm32:GenF1'
   }
 ];
 
@@ -400,14 +457,14 @@ const BOARD_MANAGER_CORES: BoardManagerCore[] = [
   },
   {
     platform: 'arduino:renesas_uno',
-    family: 'Arduino Renesas',
+    family: 'Renesas',
     name: 'Arduino UNO R4 Boards',
     boards: ['UNO R4 Minima', 'UNO R4 WiFi'],
     downloadSize: '10 MB'
   },
   {
     platform: 'arduino:samd',
-    family: 'Arduino SAMD',
+    family: 'SAMD',
     name: 'Arduino SAMD Boards',
     boards: ['Nano 33 IoT', 'MKR WiFi 1010'],
     downloadSize: '33 MB'
@@ -8049,7 +8106,7 @@ export default function App() {
         )
           ? data.boards
           : [];
-      const ports: PortOption[] =
+      const rawPorts: PortOption[] =
         Array.isArray(data.ports)
           ? data.ports.filter(
               (
@@ -8070,6 +8127,10 @@ export default function App() {
                   'string'
             )
           : [];
+      const ports: PortOption[] = rawPorts.map(portOption => ({
+        ...portOption,
+        boardName: detected.find(board => board.port === portOption.address)?.name
+      }));
 
       const merged = [
         ...presetBoards
@@ -11669,9 +11730,22 @@ export default function App() {
                       ))}
                     </select>
 
-                    <label>
-                      Port
+                    <div className="device-port-field">
+                      <div className="device-field-heading">
+                        <label htmlFor="device-port-select">Port</label>
+                        <button
+                          type="button"
+                          className="device-refresh-button"
+                          title="Refresh detected ports"
+                          aria-label="Refresh detected ports"
+                          onClick={() => void detectBoards()}
+                          disabled={busy}
+                        >
+                          ↻
+                        </button>
+                      </div>
                       <select
+                        id="device-port-select"
                         value={manualPortMode ? '__manual__' : port}
                         aria-label="Detected port selector"
                         onFocus={() => void detectBoards(true)}
@@ -11688,11 +11762,13 @@ export default function App() {
                       >
                         <option value="">{detectedPorts.length ? 'Select a detected port' : 'No ports found. Plug in your board'}</option>
                         {detectedPorts.map(portOption => (
-                          <option key={portOption.address} value={portOption.address}>{portOption.address} · {portOption.label}</option>
+                          <option key={portOption.address} value={portOption.address}>
+                            {portOption.address} · {portOption.boardName ?? portOption.label}
+                          </option>
                         ))}
-                        <option value="__manual__">Type a port…</option>
+                        <option value="__manual__">Type a port</option>
                       </select>
-                    </label>
+                    </div>
                     {manualPortMode ? (
                       <input
                         value={port}
