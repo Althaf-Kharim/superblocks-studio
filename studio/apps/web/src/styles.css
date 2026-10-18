@@ -1198,7 +1198,7 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 }
 .layout-resizer {
   position: relative;
-  z-index: 20;
+  z-index: 100;
   touch-action: none;
   background: transparent;
 }
@@ -2929,6 +2929,8 @@ select:focus {
 }
 
 .split-resizer {
+  position: relative;
+  z-index: 100;
   grid-column: 2;
   width: 10px;
   border: 0;

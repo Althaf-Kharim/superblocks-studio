@@ -6553,6 +6553,15 @@ export default function App() {
     workspaceRef.current =
       workspace;
 
+    const toolboxDiv =
+      blocklyHost.current?.querySelector<HTMLElement>(
+        '.blocklyToolboxDiv'
+      );
+    if (toolboxDiv) {
+      toolboxDiv.style.width = `${paletteWidth}px`;
+    }
+    applyFlyoutWidth(flyoutWidth);
+
     const decorateToolbox =
       () => {
         decorateBlocklyToolbox(
