@@ -4226,12 +4226,12 @@ body {
 .platform-shell.platform-shell-blocks .top-actions { flex: 1 1 auto; gap: 7px; }
 .editor-menus { display: flex; align-items: center; gap: 2px; margin-right: auto; }
 .editor-menu { position: relative; }
-.editor-menu > summary { list-style: none; cursor: pointer; padding: 7px 9px; border-radius: 8px; color: var(--ink); font-size: 12px; font-weight: 650; }
-.editor-menu > summary::-webkit-details-marker { display: none; }
-.editor-menu[open] > summary, .editor-menu > summary:hover { background: var(--studio-soft); }
+.editor-menu-trigger { list-style: none; cursor: pointer; padding: 7px 9px; border: 0; border-radius: 8px; color: var(--ink); background: transparent; font: inherit; font-size: 12px; font-weight: 650; }
+.editor-menu-trigger:hover, .editor-menu-trigger:focus-visible, .editor-menu.is-open .editor-menu-trigger { background: var(--studio-soft); outline: none; }
 .editor-menu-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 80; display: grid; min-width: 220px; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: 11px; background: var(--studio-sheet); box-shadow: 0 14px 34px var(--studio-shadow); }
-.editor-menu-popover button { min-height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 6px 9px; border-radius: 7px; border: 0; background: transparent; color: var(--ink); text-align: left; font-size: 12px; }
+.editor-menu-popover button { min-height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 6px 9px; border-radius: 7px; border: 0; background: transparent; color: var(--ink); text-align: left; font-size: 12px; white-space: nowrap; }
 .editor-menu-popover button:hover { background: var(--studio-soft); }
+.editor-menu-popover button:focus-visible { background: var(--studio-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
 .editor-menu-popover kbd { color: var(--muted); font-size: 10px; }
 .top-select-label { display: grid; gap: 1px; color: var(--muted); font-size: 9px; font-weight: 700; line-height: 1.1; text-transform: uppercase; }
 .top-select-label select, .top-select-label input { width: 122px; min-height: 30px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--studio-sheet); font: 600 11px "Plus Jakarta Sans", sans-serif; text-transform: none; }

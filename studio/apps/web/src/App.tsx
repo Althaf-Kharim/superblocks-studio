@@ -1703,6 +1703,100 @@ function isProjectFile(
   );
 }
 
+type HoverMenuProps = {
+  label: string;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+  children: ReactNode;
+};
+
+function HoverMenu({ label, open, onOpen, onClose, children }: HoverMenuProps) {
+  const openTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const cancelClose = () => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const openAfterHover = () => {
+    cancelClose();
+    openTimerRef.current = window.setTimeout(() => {
+      openTimerRef.current = null;
+      onOpen();
+    }, 100);
+  };
+
+  const closeAfterLeave = () => {
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(onClose, 200);
+  };
+
+  const focusItem = (direction: 1 | -1) => {
+    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+    if (!items?.length) return;
+    const current = document.activeElement as HTMLElement | null;
+    const index = Array.from(items).indexOf(current as HTMLButtonElement);
+    const next = index < 0 ? (direction === 1 ? 0 : items.length - 1) : (index + direction + items.length) % items.length;
+    items[next]?.focus();
+  };
+
+  return (
+    <div
+      ref={menuRef}
+      className={`editor-menu ${open ? 'is-open' : ''}`}
+      onMouseEnter={cancelClose}
+      onMouseLeave={closeAfterLeave}
+      onFocus={cancelClose}
+    >
+      <button
+        type="button"
+        className="editor-menu-trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseEnter={openAfterHover}
+        onFocus={onOpen}
+        onClick={() => (open ? onClose() : onOpen())}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onOpen();
+            window.setTimeout(() => focusItem(1), 0);
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            onClose();
+          }
+        }}
+      >
+        {label}
+      </button>
+      {open ? (
+        <div
+          className="editor-menu-popover"
+          role="menu"
+          aria-label={`${label} menu`}
+          onClick={onClose}
+          onKeyDown={event => {
+            if (event.key === 'ArrowDown') { event.preventDefault(); focusItem(1); }
+            else if (event.key === 'ArrowUp') { event.preventDefault(); focusItem(-1); }
+            else if (event.key === 'Escape') { event.preventDefault(); onClose(); }
+          }}
+        >
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function App() {
   // The Windows desktop package is intentionally a focused Blocks Studio
   // workspace until the other studios are ready for offline use.
@@ -2635,6 +2729,8 @@ export default function App() {
     learningMode,
     setLearningMode
   ] = useState(false);
+  const [openEditorMenu, setOpenEditorMenu] = useState<string | null>(null);
+  const railHoverTimerRef = useRef<number | null>(null);
   const [
     splitPaneWidth,
     setSplitPaneWidth
@@ -2829,6 +2925,13 @@ export default function App() {
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
   }, [saveProject, undoWorkspace, redoWorkspace]);
+  useEffect(() => {
+    const closeMenus = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenEditorMenu(null);
+    };
+    window.addEventListener('keydown', closeMenus);
+    return () => window.removeEventListener('keydown', closeMenus);
+  }, []);
   const [
     currentView,
     setCurrentView
@@ -10557,33 +10660,33 @@ export default function App() {
 
         <div className="top-actions">
           <nav className="editor-menus" aria-label="Editor menus">
-            <details className="editor-menu"><summary>File</summary><div className="editor-menu-popover">
-              <button onClick={createNewProject} disabled={busy}>New project</button>
-              <button onClick={requestOpenProject} disabled={busy}>Open project</button>
-              <button onClick={saveProject} disabled={busy}>Save project <kbd>Ctrl+S</kbd></button>
-              <button onClick={saveProjectTemplate} disabled={busy}>Save template</button>
-              <button onClick={downloadArduinoCode} disabled={busy}>Download .ino</button>
-              {!desktopOnly ? <button onClick={() => setCurrentView('home')}>Back to Home</button> : null}
-            </div></details>
-            <details className="editor-menu"><summary>Edit</summary><div className="editor-menu-popover">
-              <button onClick={undoWorkspace}>Undo <kbd>Ctrl+Z</kbd></button><button onClick={redoWorkspace}>Redo <kbd>Ctrl+Y</kbd></button>
-              <button onClick={duplicateSelectedBlock}>Duplicate block</button><button onClick={deleteSelectedBlock}>Delete block</button>
-              <button onClick={() => { if (activeTab === 'python') void copyActiveCode(); else void copyActiveCode(); }}>Copy code</button>
-            </div></details>
-            <details className="editor-menu"><summary>View</summary><div className="editor-menu-popover">
-              <button onClick={() => setInspectorOpen(value => !value)}>Toggle inspector</button>
-              <button onClick={() => setBottomDockCollapsed(value => !value)}>Toggle bottom panel</button>
-              <button onClick={() => setLearningMode(current => { const next = !current; if (next) { setActiveTab('blocks'); setInspectorOpen(false); setBlocksSidebarCollapsed(false); } return next; })}>{learningMode ? 'Exit Learning Mode' : 'Learning Mode'}</button>
-              <button onClick={() => setEditorLayoutMode('focus')}>Code Focus</button><button onClick={() => setEditorLayoutMode('split')}>Split View</button>
-              <button onClick={centerWorkspace}>Center workspace</button><button onClick={fitWorkspace}>Fit workspace</button><button onClick={resetWorkspaceZoom}>Reset zoom</button>
-            </div></details>
-            <details className="editor-menu"><summary>Tools</summary><div className="editor-menu-popover">
-              <button onClick={() => void detectBoards()} disabled={busy}>Detect Board</button><button onClick={() => void quickConnectDevice()} disabled={serialBusy}>Quick Connect</button>
-              <button onClick={() => { setLibraryManagerOpen(true); void refreshLibraries(); }}>Library Manager</button>
-              <button onClick={convertPythonToArduino} disabled={busy}>{activeTab === 'micropython' ? 'Convert MicroPython' : 'Convert Python'}</button>
-              <button onClick={() => refreshFromBlocks(activeTab === 'python' ? 'python' : activeTab === 'micropython' ? 'micropython' : 'code')}>Refresh code from Blocks</button>
-              {activeTab === 'code' ? <button onClick={() => void convertArduinoEditorCode(code)}>Convert C++ to Blocks</button> : null}
-            </div></details>
+            <HoverMenu label="File" open={openEditorMenu === 'File'} onOpen={() => setOpenEditorMenu('File')} onClose={() => setOpenEditorMenu(null)}>
+              <button role="menuitem" onClick={createNewProject} disabled={busy}>New project</button>
+              <button role="menuitem" onClick={requestOpenProject} disabled={busy}>Open project</button>
+              <button role="menuitem" onClick={saveProject} disabled={busy}>Save project <kbd>Ctrl+S</kbd></button>
+              <button role="menuitem" onClick={saveProjectTemplate} disabled={busy}>Save template</button>
+              <button role="menuitem" onClick={downloadArduinoCode} disabled={busy}>Download .ino</button>
+              {!desktopOnly ? <button role="menuitem" onClick={() => setCurrentView('home')}>Back to Home</button> : null}
+            </HoverMenu>
+            <HoverMenu label="Edit" open={openEditorMenu === 'Edit'} onOpen={() => setOpenEditorMenu('Edit')} onClose={() => setOpenEditorMenu(null)}>
+              <button role="menuitem" onClick={undoWorkspace}>Undo <kbd>Ctrl+Z</kbd></button><button role="menuitem" onClick={redoWorkspace}>Redo <kbd>Ctrl+Y</kbd></button>
+              <button role="menuitem" onClick={duplicateSelectedBlock}>Duplicate block</button><button role="menuitem" onClick={deleteSelectedBlock}>Delete block</button>
+              <button role="menuitem" onClick={() => void copyActiveCode()}>Copy code</button>
+            </HoverMenu>
+            <HoverMenu label="View" open={openEditorMenu === 'View'} onOpen={() => setOpenEditorMenu('View')} onClose={() => setOpenEditorMenu(null)}>
+              <button role="menuitem" onClick={() => setInspectorOpen(value => !value)}>Toggle inspector</button>
+              <button role="menuitem" onClick={() => setBottomDockCollapsed(value => !value)}>Toggle bottom panel</button>
+              <button role="menuitem" onClick={() => setLearningMode(current => { const next = !current; if (next) { setActiveTab('blocks'); setInspectorOpen(false); setBlocksSidebarCollapsed(false); } return next; })}>{learningMode ? 'Exit Learning Mode' : 'Learning Mode'}</button>
+              <button role="menuitem" onClick={() => setEditorLayoutMode('focus')}>Code Focus</button><button role="menuitem" onClick={() => setEditorLayoutMode('split')}>Split View</button>
+              <button role="menuitem" onClick={centerWorkspace}>Center workspace</button><button role="menuitem" onClick={fitWorkspace}>Fit workspace</button><button role="menuitem" onClick={resetWorkspaceZoom}>Reset zoom</button>
+            </HoverMenu>
+            <HoverMenu label="Tools" open={openEditorMenu === 'Tools'} onOpen={() => setOpenEditorMenu('Tools')} onClose={() => setOpenEditorMenu(null)}>
+              <button role="menuitem" onClick={() => void detectBoards()} disabled={busy}>Detect Board</button><button role="menuitem" onClick={() => void quickConnectDevice()} disabled={serialBusy}>Quick Connect</button>
+              <button role="menuitem" onClick={() => { setLibraryManagerOpen(true); void refreshLibraries(); }}>Library Manager</button>
+              <button role="menuitem" onClick={convertPythonToArduino} disabled={busy}>{activeTab === 'micropython' ? 'Convert MicroPython' : 'Convert Python'}</button>
+              <button role="menuitem" onClick={() => refreshFromBlocks(activeTab === 'python' ? 'python' : activeTab === 'micropython' ? 'micropython' : 'code')}>Refresh code from Blocks</button>
+              {activeTab === 'code' ? <button role="menuitem" onClick={() => void convertArduinoEditorCode(code)}>Convert C++ to Blocks</button> : null}
+            </HoverMenu>
           </nav>
 
           <button
@@ -10754,6 +10857,18 @@ export default function App() {
               ? 'collapsed'
               : ''
           }`}
+          onMouseEnter={() => {
+            if (railHoverTimerRef.current !== null) {
+              window.clearTimeout(railHoverTimerRef.current);
+              railHoverTimerRef.current = null;
+            }
+          }}
+          onMouseLeave={() => {
+            railHoverTimerRef.current = window.setTimeout(() => {
+              setBlocksSidebarCollapsed(true);
+              railHoverTimerRef.current = null;
+            }, 200);
+          }}
         >
           <div className="sidebar-rail">
             {[
@@ -10770,6 +10885,16 @@ export default function App() {
                     ? 'active'
                     : ''
                 } section-${id}`}
+                onMouseEnter={() => {
+                  if (railHoverTimerRef.current !== null) window.clearTimeout(railHoverTimerRef.current);
+                  if (id !== 'manage') {
+                    railHoverTimerRef.current = window.setTimeout(() => {
+                      setBlocksSidebarSection(id as BlocksSidebarSection);
+                      setBlocksSidebarCollapsed(false);
+                      railHoverTimerRef.current = null;
+                    }, 100);
+                  }
+                }}
                 onClick={() => {
                   if (id === 'manage') {
                     setLibraryManagerOpen(true);
