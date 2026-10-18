@@ -4930,6 +4930,89 @@ export default function App() {
     );
   }
 
+  async function selectEditorTab(
+    target: EditorTab
+  ): Promise<void> {
+    const source = activeTabRef.current;
+
+    if (source === target) {
+      setActiveTab(target);
+      return;
+    }
+
+    const workspace = workspaceRef.current;
+
+    if (!workspace) {
+      setActiveTab(target);
+      return;
+    }
+
+    if (source === 'code') {
+      await convertArduinoEditorCode(
+        code,
+        arduinoCodeRevisionRef.current
+      );
+    } else if (source === 'python' || source === 'micropython') {
+      const sourceText = source === 'python'
+        ? pythonDraftCodeRef.current
+        : microPythonDraftCodeRef.current;
+      const importer = source === 'python'
+        ? loadPythonIntoWorkspace
+        : loadMicroPythonIntoWorkspace;
+
+      syncingFromPythonRef.current = true;
+      syncingWorkspaceImportRef.current = true;
+
+      let importResult: {
+        diagnostics: string[];
+        committed: boolean;
+      };
+
+      try {
+        importResult = importTextIntoWorkspaceSafely(
+          workspace,
+          importer,
+          sourceText
+        );
+      } finally {
+        syncingFromPythonRef.current = false;
+        syncingWorkspaceImportRef.current = false;
+      }
+
+      if (importResult.committed) {
+        updateArduinoCode(
+          workspaceToArduino(workspace),
+          'generated'
+        );
+        if (source === 'python') {
+          updateMicroPythonCode(
+            workspaceToMicroPython(workspace)
+          );
+        } else {
+          updatePythonCode(
+            workspaceToPython(workspace, { fqbn })
+          );
+        }
+      }
+
+      setSyncNotes(
+        collectSyncNotes(importResult.diagnostics)
+      );
+      setLog(
+        importResult.committed
+          ? `Converted ${source === 'python' ? 'Python' : 'MicroPython'} through Blocks.`
+          : `Could not convert ${source === 'python' ? 'Python' : 'MicroPython'} into Blocks.`
+      );
+    }
+
+    if (target !== 'blocks') {
+      refreshFromBlocks(target);
+    }
+
+    lastEditedSourceRef.current = target;
+    setActiveTab(target);
+  }
+
   function undoWorkspace():
     void {
     workspaceRef.current?.undo(false);
@@ -11283,7 +11366,7 @@ export default function App() {
               type="button"
               className={`top-mode-button ${activeTab === mode ? 'active' : ''} ${mode === 'python' || mode === 'micropython' ? 'learning-advanced-tab' : ''}`}
               aria-pressed={activeTab === mode}
-              onClick={() => setActiveTab(mode)}
+              onClick={() => void selectEditorTab(mode)}
             >
               {label}
             </button>
@@ -12423,11 +12506,7 @@ export default function App() {
                   ? 'active'
                   : ''
               }`}
-              onClick={() =>
-                setActiveTab(
-                  'blocks'
-                )
-              }
+              onClick={() => void selectEditorTab('blocks')}
             >
               Blocks
             </button>
@@ -12439,11 +12518,7 @@ export default function App() {
                   ? 'active'
                   : ''
               }`}
-              onClick={() =>
-                setActiveTab(
-                  'python'
-                )
-              }
+              onClick={() => void selectEditorTab('python')}
             >
               Python for Robotics
             </button>
@@ -12455,11 +12530,7 @@ export default function App() {
                   ? 'active'
                   : ''
               }`}
-              onClick={() =>
-                setActiveTab(
-                  'micropython'
-                )
-              }
+              onClick={() => void selectEditorTab('micropython')}
             >
               MicroPython
             </button>
@@ -12471,11 +12542,7 @@ export default function App() {
                   ? 'active'
                   : ''
               }`}
-              onClick={() =>
-                setActiveTab(
-                  'code'
-                )
-              }
+              onClick={() => void selectEditorTab('code')}
             >
               Arduino Code
             </button>
