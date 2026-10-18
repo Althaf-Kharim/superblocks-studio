@@ -4116,6 +4116,23 @@ body {
 .files-browse-button { width: 100%; min-height: 30px; padding: 5px 7px; font-size: 10px; }
 .files-footer { padding-top: 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; }
 
+.examples-panel { min-width: 0; }
+.examples-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.examples-count { color: var(--muted); font-size: 10px; font-weight: 800; }
+.examples-search { width: 100%; min-height: 32px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--studio-sheet); font: 11px var(--sans); }
+.examples-filter-group { display: flex; flex-wrap: wrap; gap: 4px; }
+.examples-filter-group button { min-height: 25px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 9px; font-weight: 800; }
+.examples-filter-group button.active { border-color: var(--brand-blue); background: rgba(66,150,215,.14); color: var(--brand-blue); }
+.examples-project-list { display: grid; gap: 5px; max-height: min(52vh, 520px); overflow: auto; padding-right: 2px; }
+.example-project-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; min-width: 0; padding: 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; cursor: pointer; transition: background 150ms ease, border-color 150ms ease, transform 150ms ease; }
+.example-project-row:hover, .example-project-row:focus-within { border-color: var(--line); background: var(--studio-soft); transform: translateX(2px); }
+.example-project-row.selected { border-color: rgba(66,150,215,.35); background: rgba(66,150,215,.1); }
+.example-project-copy { display: grid; gap: 2px; min-width: 0; }
+.example-project-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 11px; }
+.example-project-copy span { color: var(--brand-blue); font-size: 9px; font-weight: 800; }
+.example-project-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 9px; }
+.example-load-button { min-width: 47px; min-height: 27px; padding: 4px 7px; font-size: 10px; }
+
 .device-status-card { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--studio-soft); }
 .device-status-card span { color: var(--muted); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
 .device-status-card strong { color: var(--ink); font-size: 13px; line-height: 1.25; }

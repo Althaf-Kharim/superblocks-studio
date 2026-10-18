@@ -2854,6 +2854,10 @@ export default function App() {
     'all' | 'uno' | 'esp32' | 'esp32cam'
   >('all');
   const [
+    exampleSearch,
+    setExampleSearch
+  ] = useState('');
+  const [
     workspaceBlockCount,
     setWorkspaceBlockCount
   ] = useState(0);
@@ -2924,7 +2928,10 @@ export default function App() {
   const filteredExamples = useMemo(
     () =>
       hardwareExamples.filter(
-        example =>
+        example => {
+          const query = exampleSearch.trim().toLowerCase();
+          const matchesSearch = !query || `${example.name} ${example.category} ${example.description} ${example.hardware.join(' ')}`.toLowerCase().includes(query);
+          return matchesSearch &&
           (exampleDifficultyFilter ===
             'All' ||
             example.difficulty ===
@@ -2933,11 +2940,13 @@ export default function App() {
             'all' ||
             example.boards.includes(
               exampleBoardFilter
-            ))
+            ));
+        }
       ),
     [
       exampleDifficultyFilter,
-      exampleBoardFilter
+      exampleBoardFilter,
+      exampleSearch
     ]
   );
 
@@ -7694,13 +7703,12 @@ export default function App() {
     event.target.value = '';
   }
 
-  function loadSelectedExample():
+  function loadSelectedExample(exampleOverride = selectedExample):
     void {
     const workspace =
       workspaceRef.current;
 
-    const example =
-      selectedExample;
+    const example = exampleOverride;
 
     if (
       !workspace ||
@@ -11648,105 +11656,77 @@ export default function App() {
               {blocksSidebarSection ===
               'examples' ? (
                 <>
-                  <div className="sidebar-panel compact">
-                    <div className="sidebar-panel-title">
-                      Examples
+                  <section className="sidebar-panel compact examples-panel" aria-label="Example projects">
+                    <div className="examples-panel-heading">
+                      <div className="sidebar-panel-title">Projects</div>
+                      <span className="examples-count">{filteredExamples.length}</span>
+                    </div>
+                    <input
+                      className="examples-search"
+                      value={exampleSearch}
+                      onChange={event => setExampleSearch(event.target.value)}
+                      placeholder="Search projects"
+                      aria-label="Search projects"
+                    />
+                    <div className="examples-filter-group" aria-label="Difficulty filters">
+                      {(['All', 'Beginner', 'Intermediate', 'Advanced'] as const).map(level => (
+                        <button
+                          key={level}
+                          type="button"
+                          className={exampleDifficultyFilter === level ? 'active' : ''}
+                          onClick={() => setExampleDifficultyFilter(level)}
+                        >
+                          {level}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="examples-filter-group" aria-label="Board filters">
+                      {([
+                        ['all', 'All boards'],
+                        ['uno', 'Uno'],
+                        ['esp32', 'ESP32'],
+                        ['esp32cam', 'ESP32-CAM']
+                      ] as const).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={exampleBoardFilter === value ? 'active' : ''}
+                          onClick={() => setExampleBoardFilter(value)}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
 
-                    <select
-                      className="example-select sidebar-full"
-                      value={
-                        selectedExampleId
-                      }
-                      onChange={event =>
-                        setSelectedExampleId(
-                          event.target
-                            .value
-                        )
-                      }
-                      disabled={busy}
-                      aria-label="Example project"
-                    >
-                      {filteredExamples.map(
-                        example => (
-                          <option
-                            key={`sidebar-${example.id}`}
-                            value={
-                              example.id
-                            }
+                    <div className="examples-project-list">
+                      {filteredExamples.length ? filteredExamples.map(example => (
+                        <article
+                          key={`sidebar-project-${example.id}`}
+                          className={`example-project-row ${selectedExampleId === example.id ? 'selected' : ''}`}
+                          onClick={() => setSelectedExampleId(example.id)}
+                          title={`${example.name}: ${example.description}`}
+                        >
+                          <div className="example-project-copy">
+                            <strong>{example.name}</strong>
+                            <span>{example.category} · {example.difficulty}</span>
+                            <small>{example.description}</small>
+                          </div>
+                          <button
+                            type="button"
+                            className="secondary example-load-button"
+                            onClick={event => {
+                              event.stopPropagation();
+                              setSelectedExampleId(example.id);
+                              loadSelectedExample(example);
+                            }}
+                            disabled={busy}
                           >
-                            {`${example.category}: ${example.name}`}
-                          </option>
-                        )
-                      )}
-                    </select>
-
-                    <div className="sidebar-two-col">
-                      <select
-                        className="example-filter"
-                        value={
-                          exampleDifficultyFilter
-                        }
-                        onChange={event =>
-                          setExampleDifficultyFilter(
-                            event.target
-                              .value as typeof exampleDifficultyFilter
-                          )
-                        }
-                        aria-label="Example difficulty filter"
-                      >
-                        <option value="All">
-                          All levels
-                        </option>
-                        <option value="Beginner">
-                          Beginner
-                        </option>
-                        <option value="Intermediate">
-                          Intermediate
-                        </option>
-                        <option value="Advanced">
-                          Advanced
-                        </option>
-                      </select>
-
-                      <select
-                        className="example-filter"
-                        value={
-                          exampleBoardFilter
-                        }
-                        onChange={event =>
-                          setExampleBoardFilter(
-                            event.target
-                              .value as typeof exampleBoardFilter
-                          )
-                        }
-                        aria-label="Example board filter"
-                      >
-                        <option value="all">
-                          All boards
-                        </option>
-                        <option value="uno">
-                          Arduino Uno
-                        </option>
-                        <option value="esp32">
-                          ESP32
-                        </option>
-                        <option value="esp32cam">
-                          ESP32-CAM
-                        </option>
-                      </select>
+                            Load
+                          </button>
+                        </article>
+                      )) : <p className="files-empty">No projects match these filters.</p>}
                     </div>
-
-                    <button
-                      className="secondary"
-                      onClick={
-                        loadSelectedExample
-                      }
-                      disabled={busy}
-                    >
-                      Load Example
-                    </button>
-                  </div>
+                  </section>
 
                   <div className="sidebar-panel compact">
                     <div className="sidebar-panel-title">
