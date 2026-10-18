@@ -214,6 +214,8 @@ type DesktopFileBridge = {
     folderName?: string;
     files?: Array<{ name: string; content: string; modifiedAt?: string }>;
   }>;
+  loadRecentProjects?: () => Promise<unknown>;
+  saveRecentProjects?: (entries: RecentProjectEntry[]) => Promise<unknown>;
 };
 
 type ActivityLogEntry = {
@@ -5020,6 +5022,10 @@ export default function App() {
     );
   }
 
+  function desktopFileBridge(): DesktopFileBridge | undefined {
+    return (window as Window & { superblocksDesktop?: DesktopFileBridge }).superblocksDesktop;
+  }
+
   function rememberRecentProject(
     project: SuperBlocksProject
   ): void {
@@ -5051,6 +5057,7 @@ export default function App() {
           RECENT_PROJECTS_KEY,
           JSON.stringify(next)
         );
+        void desktopFileBridge()?.saveRecentProjects?.(next);
       } catch (error) {
         console.warn(
           'Could not update recent projects.',
@@ -5067,6 +5074,7 @@ export default function App() {
       const next = current.filter(entry => entry.id !== id);
       try {
         window.localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(next));
+        void desktopFileBridge()?.saveRecentProjects?.(next);
       } catch (error) {
         console.warn('Could not update the recent files list.', error);
       }
@@ -6694,36 +6702,26 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    try {
-      const raw =
-        window.localStorage.getItem(
-          RECENT_PROJECTS_KEY
-        );
-
-      if (!raw) {
-        return;
+    let cancelled = false;
+    const loadRecentProjects = async () => {
+      try {
+        const desktopEntries = await desktopFileBridge()?.loadRecentProjects?.();
+        const localRaw = window.localStorage.getItem(RECENT_PROJECTS_KEY);
+        const parsed: unknown = desktopEntries ?? (localRaw ? JSON.parse(localRaw) : []);
+        if (!cancelled && Array.isArray(parsed)) {
+          setRecentProjects(
+            parsed.filter(item => !!item && typeof item === 'object' && 'project' in item) as RecentProjectEntry[]
+          );
+        }
+      } catch (error) {
+        console.warn('Could not read recent projects.', error);
       }
+    };
 
-      const parsed: unknown =
-        JSON.parse(raw);
-
-      if (Array.isArray(parsed)) {
-        setRecentProjects(
-          parsed.filter(
-            item =>
-              !!item &&
-              typeof item ===
-                'object' &&
-              'project' in item
-          ) as RecentProjectEntry[]
-        );
-      }
-    } catch (error) {
-      console.warn(
-        'Could not read recent projects.',
-        error
-      );
-    }
+    void loadRecentProjects();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {

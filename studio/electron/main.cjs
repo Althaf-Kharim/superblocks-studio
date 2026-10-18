@@ -9,6 +9,7 @@ let serverProcess = null;
 let mainWindow = null;
 
 const PROJECT_FILE_EXTENSIONS = new Set(['.ino', '.py', '.superblocks', '.json']);
+const recentFilesPath = () => path.join(app.getPath('userData'), 'recent-files.json');
 
 function readSupportedFile(filePath) {
   const extension = path.extname(filePath).toLowerCase();
@@ -56,6 +57,26 @@ ipcMain.handle('files:choose-directory', async () => {
     };
   } catch (error) {
     return { canceled: false, error: error instanceof Error ? error.message : 'Could not read that folder.' };
+  }
+});
+
+ipcMain.handle('files:recent:list', () => {
+  try {
+    const value = JSON.parse(fs.readFileSync(recentFilesPath(), 'utf8'));
+    return Array.isArray(value) ? value.slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+});
+
+ipcMain.handle('files:recent:save', (_event, entries) => {
+  if (!Array.isArray(entries)) return { ok: false };
+  try {
+    fs.mkdirSync(path.dirname(recentFilesPath()), { recursive: true });
+    fs.writeFileSync(recentFilesPath(), JSON.stringify(entries.slice(0, 20), null, 2), 'utf8');
+    return { ok: true };
+  } catch {
+    return { ok: false };
   }
 });
 
