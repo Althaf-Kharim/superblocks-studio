@@ -2512,6 +2512,12 @@ export default function App() {
     useRef(false);
   const suppressArduinoSyncRef =
     useRef(false);
+  const suppressArduinoEditorChangeRef =
+    useRef<string | null>(null);
+  const suppressPythonEditorChangeRef =
+    useRef<string | null>(null);
+  const suppressMicroPythonEditorChangeRef =
+    useRef<string | null>(null);
   const ignoredArduinoEditorValueRef =
     useRef<string | null>(null);
   const arduinoCodeRevisionRef = useRef(0);
@@ -2524,6 +2530,8 @@ export default function App() {
   const pythonEditorRef =
     useRef<any>(null);
   const microPythonEditorRef =
+    useRef<any>(null);
+  const codeEditorRef =
     useRef<any>(null);
   const pythonDraftCodeRef =
     useRef(DEFAULT_PYTHON_CODE);
@@ -2659,6 +2667,67 @@ export default function App() {
     microPythonCodeRef.current =
       microPythonCode;
   }, [microPythonCode]);
+
+  function syncEditorModel(
+    editor: any,
+    nextValue: string,
+    suppressRef: { current: string | null }
+  ): void {
+    if (!editor || editor.getValue() === nextValue) {
+      return;
+    }
+
+    suppressRef.current = nextValue;
+    editor.setValue(nextValue);
+  }
+
+  useEffect(() => {
+    const editor = codeEditorRef.current;
+    if (
+      !editor ||
+      (editor.hasTextFocus() &&
+        lastEditedSourceRef.current === 'code')
+    ) {
+      return;
+    }
+    syncEditorModel(
+      editor,
+      code,
+      suppressArduinoEditorChangeRef
+    );
+  }, [code]);
+
+  useEffect(() => {
+    const editor = pythonEditorRef.current;
+    if (
+      !editor ||
+      (editor.hasTextFocus() &&
+        lastEditedSourceRef.current === 'python')
+    ) {
+      return;
+    }
+    syncEditorModel(
+      editor,
+      pythonDraftCode,
+      suppressPythonEditorChangeRef
+    );
+  }, [pythonDraftCode]);
+
+  useEffect(() => {
+    const editor = microPythonEditorRef.current;
+    if (
+      !editor ||
+      (editor.hasTextFocus() &&
+        lastEditedSourceRef.current === 'micropython')
+    ) {
+      return;
+    }
+    syncEditorModel(
+      editor,
+      microPythonDraftCode,
+      suppressMicroPythonEditorChangeRef
+    );
+  }, [microPythonDraftCode]);
 
   function updateArduinoCode(
     nextCode: string,
@@ -13003,7 +13072,7 @@ export default function App() {
                   path="superblocks-python.py"
                   height="100%"
                   defaultLanguage="python"
-                  value={pythonDraftCode}
+                  defaultValue={pythonDraftCode}
                   onMount={editor => {
                     pythonEditorRef.current =
                       editor;
@@ -13029,7 +13098,13 @@ export default function App() {
                     });
                   }}
                   onChange={value => {
-                    if (suppressPythonSyncRef.current) {
+                    const nextValue = value ?? '';
+                    if (
+                      suppressPythonSyncRef.current ||
+                      suppressPythonEditorChangeRef.current ===
+                        nextValue
+                    ) {
+                      suppressPythonEditorChangeRef.current = null;
                       return;
                     }
                     workspaceRevisionRef.current += 1;
@@ -13040,7 +13115,7 @@ export default function App() {
                     protectPythonEditorUntilRef.current =
                       Date.now() + 1000;
                     setPythonDraftCode(
-                      value ?? ''
+                      nextValue
                     );
 
                     setDirty(true);
@@ -13078,7 +13153,7 @@ export default function App() {
                   path="superblocks-micropython.py"
                   height="100%"
                   defaultLanguage="python"
-                  value={microPythonDraftCode}
+                  defaultValue={microPythonDraftCode}
                   onMount={editor => {
                     microPythonEditorRef.current =
                       editor;
@@ -13104,7 +13179,13 @@ export default function App() {
                     });
                   }}
                   onChange={value => {
-                    if (suppressMicroPythonSyncRef.current) {
+                    const nextValue = value ?? '';
+                    if (
+                      suppressMicroPythonSyncRef.current ||
+                      suppressMicroPythonEditorChangeRef.current ===
+                        nextValue
+                    ) {
+                      suppressMicroPythonEditorChangeRef.current = null;
                       return;
                     }
                     workspaceRevisionRef.current += 1;
@@ -13115,7 +13196,7 @@ export default function App() {
                     protectMicroPythonEditorUntilRef.current =
                       Date.now() + 1000;
                     setMicroPythonDraftCode(
-                      value ?? ''
+                      nextValue
                     );
 
                     setDirty(true);
@@ -13150,11 +13231,22 @@ export default function App() {
                 }
               >
                 <Editor
+                  path="superblocks-code.ino"
                   height="100%"
                   defaultLanguage="cpp"
-                  value={code}
+                  defaultValue={code}
+                  onMount={editor => {
+                    codeEditorRef.current = editor;
+                  }}
                   onChange={value => {
                     const nextCode = value ?? '';
+                    if (
+                      suppressArduinoEditorChangeRef.current ===
+                      nextCode
+                    ) {
+                      suppressArduinoEditorChangeRef.current = null;
+                      return;
+                    }
                     if (
                       ignoredArduinoEditorValueRef.current ===
                       nextCode
