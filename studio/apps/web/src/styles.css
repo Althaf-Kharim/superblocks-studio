@@ -1223,9 +1223,9 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 .split-resizer { touch-action: none; }
 
 .platform-shell.platform-shell-blocks .app-shell {
-  grid-template-rows: 62px minmax(0, 1fr) var(--dock-height, 220px);
+  grid-template-rows: 62px minmax(0, 1fr);
 }
-.platform-shell.platform-shell-blocks .blocks-main { grid-template-rows: minmax(0, 1fr); }
+.platform-shell.platform-shell-blocks .blocks-main { grid-template-rows: minmax(0, 1fr) auto; }
 
 @media (max-width: 980px) {
   .circuit-designer-topbar,
@@ -4384,9 +4384,9 @@ body {
 }
 
 .platform-shell.platform-shell-blocks .app-shell {
-  grid-template-rows: 62px minmax(0, 1fr) var(--dock-height, 220px);
+  grid-template-rows: 62px minmax(0, 1fr);
 }
-.platform-shell.platform-shell-blocks .blocks-main { grid-template-rows: minmax(0, 1fr); }
+.platform-shell.platform-shell-blocks .blocks-main { grid-template-rows: minmax(0, 1fr) auto; }
 .platform-shell.platform-shell-blocks .blocks-studio-grid:not(.sidebar-collapsed) { grid-template-columns: var(--sidebar-width, 316px) 5px minmax(0, 1fr); }
 .platform-shell.platform-shell-blocks .blocks-studio-grid.sidebar-collapsed { grid-template-columns: 62px minmax(0, 1fr); }
 
@@ -4452,9 +4452,12 @@ body {
 /* Keep the editor grid anchored to the browser window at every viewport size. */
 :root, body, #root { width: 100%; height: 100%; min-height: 100%; }
 .platform-shell.platform-shell-blocks { width: 100%; height: 100dvh; min-height: 100dvh; overflow: hidden; padding: 0; }
-.platform-shell.platform-shell-blocks > .app-shell { width: 100%; height: 100%; min-height: 0; grid-template-rows: 62px minmax(0, 1fr) var(--dock-height, 220px); overflow: hidden; }
+.platform-shell.platform-shell-blocks > .app-shell { width: 100%; height: 100%; min-height: 0; grid-template-rows: 62px minmax(0, 1fr); overflow: hidden; }
 .platform-shell.platform-shell-blocks .blocks-studio-grid { height: 100%; min-height: 0; min-width: 0; overflow: hidden; }
-.platform-shell.platform-shell-blocks .blocks-main { min-height: 0; min-width: 0; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.platform-shell.platform-shell-blocks .blocks-main { min-height: 0; min-width: 0; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; padding: 8px 10px 10px; background: var(--studio-paper); overflow: hidden; }
+.platform-shell.platform-shell-blocks .blocks-main.dock-collapsed { grid-template-rows: minmax(0, 1fr) auto; }
+.platform-shell.platform-shell-blocks .blocks-main.dock-expanded { grid-template-rows: minmax(0, 1fr) var(--dock-height, 220px); }
+.platform-shell.platform-shell-blocks .blocks-main.dock-maximized { grid-template-rows: minmax(80px, 110px) minmax(0, 1fr); }
 .platform-shell.platform-shell-blocks .workspace-card,
 .platform-shell.platform-shell-blocks .workspace-layout,
 .platform-shell.platform-shell-blocks .work-area { min-height: 0; min-width: 0; height: 100%; }
@@ -4465,11 +4468,46 @@ body {
 .layout-resizer:hover::after { background: var(--line); box-shadow: none; }
 
 /* Bottom panel: the tab strip is the only control surface. */
-.platform-shell.platform-shell-blocks .blocks-main { grid-template-rows: minmax(0, 1fr) auto; }
+/* Bottom dock uses dock-collapsed/dock-expanded/dock-maximized */
 .platform-shell.platform-shell-blocks .bottom-dock {
   width: 100%;
-  border-radius: 0;
+  display: grid;
+  grid-template-rows: 6px auto minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--studio-sheet);
+  box-shadow: 0 4px 16px var(--studio-shadow);
   transition: grid-template-rows 200ms ease, box-shadow 200ms ease;
+}
+.platform-shell.platform-shell-blocks .bottom-dock.collapsed {
+  grid-template-rows: 6px auto;
+  height: auto;
+}
+.platform-shell.platform-shell-blocks .bottom-dock.collapsed .bottom-dock-tabs {
+  border-bottom: 0;
+}
+.platform-shell.platform-shell-blocks .dock-resizer {
+  grid-column: 1 / -1;
+  height: 6px;
+  cursor: row-resize;
+  margin-bottom: -5px;
+  position: relative;
+  z-index: 20;
+}
+.platform-shell.platform-shell-blocks .dock-resizer::after {
+  left: 50%;
+  top: 2px;
+  width: 46px;
+  height: 2px;
+  border-radius: 4px;
+  background: var(--line);
+  transform: translateX(-50%);
+  transition: background 120ms ease, width 120ms ease;
+}
+.platform-shell.platform-shell-blocks .dock-resizer:hover::after,
+.platform-shell.platform-shell-blocks .dock-resizer:active::after {
+  background: var(--brand-blue);
+  width: 60px;
 }
 .platform-shell.platform-shell-blocks .bottom-dock-tabs {
   width: 100%;
@@ -4490,7 +4528,8 @@ body {
   background: #8b98a7;
 }
 .serial-state.connected { background: #22c55e; }
-.dock-chevron { margin-left: auto; padding: 0 8px; color: var(--muted); font-size: 16px; line-height: 1; }
+.dock-chevron { padding: 0 2px; color: var(--muted); font-size: 15px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.dock-chevron-button { display: inline-flex; align-items: center; justify-content: center; }
 .serial-autoscroll-control { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
 .serial-autoscroll-control input { accent-color: var(--brand-blue); }
 .serial-send-control { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
@@ -4588,12 +4627,38 @@ body {
   color: #fff;
   background: var(--brand-blue);
 }
+.platform-shell.platform-shell-blocks .dock-panel {
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.platform-shell.platform-shell-blocks .dock-panel.serial-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.platform-shell.platform-shell-blocks .dock-panel.console-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
 .platform-shell.platform-shell-blocks .dock-panel.serial-card pre,
 .platform-shell.platform-shell-blocks .dock-panel.console-card pre {
+  flex: 1 1 0;
+  height: 100%;
+  min-height: 0;
   width: 100%;
   min-width: 0;
+  margin: 0;
+  padding: 10px 14px;
   overflow: auto;
   white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--mono);
 }
 .sr-only {
   position: absolute;

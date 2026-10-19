@@ -558,16 +558,17 @@ generator.forBlock.arduino_setup = (
   block,
   codeGenerator
 ) => {
-  const setupLines =
-    Array.from(activeSetupLines)
-      .map(line => `${generator.INDENT}${line}\n`)
-      .join('');
-
   const branch =
     codeGenerator.statementToCode(
       block,
       'DO'
     );
+
+  const setupLines =
+    Array.from(activeSetupLines)
+      .filter(line => !branch.includes(line.trim()))
+      .map(line => `${generator.INDENT}${line}\n`)
+      .join('');
 
   return (
     `void setup() {\n` +
@@ -3881,22 +3882,28 @@ function ensureArduinoShape(
     /\bvoid\s+loop\s*\(/.test(code);
 
   let result = code.trim();
-  const autoSetupLines =
-    Array.from(activeSetupLines)
-      .map(line => `${generator.INDENT}${line}\n`)
-      .join('');
 
   if (hasSetup) {
-    // Merge library setup lines (DHT begin, Wire.begin, attachInterrupt,
-    // OLED init, ...) into the user's explicit setup() body instead of
-    // silently dropping them.
-    if (autoSetupLines) {
+    // Merge library setup lines only if they are not already present in setup
+    const missingLines = Array.from(activeSetupLines).filter(line => {
+      const trimmed = line.trim();
+      return !result.includes(trimmed);
+    });
+
+    if (missingLines.length > 0) {
+      const autoSetupLines = missingLines
+        .map(line => `${generator.INDENT}${line}\n`)
+        .join('');
       result = result.replace(
         /void\s+setup\s*\([^)]*\)\s*\{/,
         match => `${match}\n${autoSetupLines}`
       );
     }
   } else {
+    const autoSetupLines =
+      Array.from(activeSetupLines)
+        .map(line => `${generator.INDENT}${line}\n`)
+        .join('');
     result =
       `void setup() {\n${autoSetupLines}}\n\n` +
       result;
@@ -3941,12 +3948,22 @@ export function workspaceToArduino(
     Array.from(activeIncludes)
       .join('\n');
 
-  const globals = [
+  const rawGlobals = [
     declarations,
     ...Array.from(activeGlobals)
   ]
     .filter(Boolean)
-    .join('\n');
+    .join('\n')
+    .split('\n');
+
+  const seenGlobals = new Set<string>();
+  const globals = rawGlobals.filter(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return false;
+    if (seenGlobals.has(trimmed)) return false;
+    seenGlobals.add(trimmed);
+    return true;
+  }).join('\n');
 
   const helpers =
     Array.from(activeHelpers)

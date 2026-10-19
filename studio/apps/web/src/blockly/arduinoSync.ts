@@ -3008,6 +3008,7 @@ export function loadArduinoIntoWorkspace(
   }
 
   const filteredSetupLines: string[] = [];
+  const seenSetupLines = new Set<string>();
   let previousWasOledInit = false;
   for (const line of setupLines) {
     const trimmed = line.trim();
@@ -3017,7 +3018,7 @@ export function loadArduinoIntoWorkspace(
       /^superblocksOled\.begin\(SSD1306_SWITCHCAPVCC,\s*0x3C\)\s*;?$/.test(trimmed) ||
       (
         /^Wire\.begin\(\)\s*;?$/.test(trimmed) &&
-        /superblocksI2C(Write|ReadI2CByte)/.test(source)
+        (/superblocksI2C(Write|ReadI2CByte)/.test(source) || /superblocksOled/.test(source) || /superblocksRtc/.test(source))
       )
     ) {
       previousWasOledInit =
@@ -3035,6 +3036,10 @@ export function loadArduinoIntoWorkspace(
     }
     previousWasOledInit =
       /^superblocksOled\.begin/.test(trimmed);
+    if (seenSetupLines.has(trimmed)) {
+      continue;
+    }
+    seenSetupLines.add(trimmed);
     filteredSetupLines.push(line);
   }
 

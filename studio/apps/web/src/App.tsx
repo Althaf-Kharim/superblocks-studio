@@ -2673,12 +2673,120 @@ export default function App() {
     nextValue: string,
     suppressRef: { current: string | null }
   ): void {
-    if (!editor || editor.getValue() === nextValue) {
-      return;
-    }
+    if (!editor) return;
 
-    suppressRef.current = nextValue;
-    editor.setValue(nextValue);
+    try {
+      const currentValue: string = typeof editor.getValue === 'function' ? editor.getValue() : '';
+      if (currentValue === nextValue) {
+        return;
+      }
+
+      suppressRef.current = nextValue;
+
+      const model = typeof editor.getModel === 'function' ? editor.getModel() : null;
+      if (!model || typeof model.applyEdits !== 'function') {
+        if (typeof editor.setValue === 'function') {
+          editor.setValue(nextValue);
+        }
+        return;
+      }
+
+      const currentLines = currentValue.split('\n');
+      const nextLines = nextValue.split('\n');
+
+      // Find common prefix lines
+      let startLine = 0;
+      while (
+        startLine < currentLines.length &&
+        startLine < nextLines.length &&
+        currentLines[startLine] === nextLines[startLine]
+      ) {
+        startLine++;
+      }
+
+      // Find common suffix lines
+      let currentEnd = currentLines.length - 1;
+      let nextEnd = nextLines.length - 1;
+      while (
+        currentEnd >= startLine &&
+        nextEnd >= startLine &&
+        currentLines[currentEnd] === nextLines[nextEnd]
+      ) {
+        currentEnd--;
+        nextEnd--;
+      }
+
+      const replacementLines = nextLines.slice(startLine, nextEnd + 1);
+      const replacementText = replacementLines.join('\n');
+
+      if (startLine > currentEnd) {
+        // Pure insertion
+        if (startLine >= currentLines.length) {
+          // Appending to bottom
+          const lastLineNum = Math.max(1, currentLines.length);
+          const lastCol = (currentLines[lastLineNum - 1]?.length ?? 0) + 1;
+          const insertText = (currentLines.length > 0 && (currentLines[lastLineNum - 1]?.length ?? 0) > 0 ? '\n' : '') + replacementText;
+          model.applyEdits([
+            {
+              range: {
+                startLineNumber: lastLineNum,
+                startColumn: lastCol,
+                endLineNumber: lastLineNum,
+                endColumn: lastCol
+              },
+              text: insertText
+            }
+          ]);
+        } else {
+          // Inserting before startLine (0-indexed -> startLine + 1 in Monaco)
+          const targetLineNum = startLine + 1;
+          model.applyEdits([
+            {
+              range: {
+                startLineNumber: targetLineNum,
+                startColumn: 1,
+                endLineNumber: targetLineNum,
+                endColumn: 1
+              },
+              text: replacementText + '\n'
+            }
+          ]);
+        }
+      } else {
+        // Replacement or deletion
+        const startLineNum = startLine + 1;
+        let endLineNum = currentEnd + 1;
+        let endCol = (currentLines[currentEnd]?.length ?? 0) + 1;
+        let textToInsert = replacementText;
+
+        if (replacementLines.length === 0 && endLineNum < currentLines.length) {
+          // Deleting entire lines: delete up to beginning of next line
+          endLineNum += 1;
+          endCol = 1;
+        } else if (replacementLines.length > 0 && endLineNum < currentLines.length) {
+          textToInsert = replacementText + '\n';
+          endLineNum += 1;
+          endCol = 1;
+        }
+
+        model.applyEdits([
+          {
+            range: {
+              startLineNumber: startLineNum,
+              startColumn: 1,
+              endLineNumber: endLineNum,
+              endColumn: endCol
+            },
+            text: textToInsert
+          }
+        ]);
+      }
+    } catch {
+      suppressRef.current = nextValue;
+      if (typeof editor.setValue === 'function') {
+        editor.setValue(nextValue);
+      }
+    }
   }
 
   useEffect(() => {
@@ -3352,6 +3460,7 @@ export default function App() {
     bottomDockCollapsed,
     setBottomDockCollapsed
   ] = useState(true);
+  const [bottomDockMaximized, setBottomDockMaximized] = useState(false);
   useEffect(() => {
     try {
       window.localStorage.setItem('sb.layout.split', String(splitPaneWidth));
@@ -3377,6 +3486,15 @@ export default function App() {
     const timer = window.setTimeout(resizeToolbox, 120);
     return () => window.clearTimeout(timer);
   }, [paletteWidth, flyoutWidth]);
+  useEffect(() => {
+    if (workspaceRef.current) {
+      Blockly.svgResize(workspaceRef.current);
+      const timer = window.setTimeout(() => {
+        if (workspaceRef.current) Blockly.svgResize(workspaceRef.current);
+      }, 100);
+      return () => window.clearTimeout(timer);
+    }
+  }, [dockHeight, bottomDockCollapsed, bottomDockMaximized]);
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -5110,62 +5228,66 @@ export default function App() {
       ? undefined
       : editorSnapshotsRef.current[target];
 
-    if (source === 'code') {
-      await convertArduinoEditorCode(
-        code,
-        arduinoCodeRevisionRef.current
-      );
-    } else if (source === 'python' || source === 'micropython') {
-      const sourceText = source === 'python'
-        ? pythonDraftCodeRef.current
-        : microPythonDraftCodeRef.current;
-      const importer = source === 'python'
-        ? loadPythonIntoWorkspace
-        : loadMicroPythonIntoWorkspace;
+    const wasSourceEdited = lastEditedSourceRef.current === source;
 
-      syncingFromPythonRef.current = true;
-      syncingWorkspaceImportRef.current = true;
-
-      let importResult: {
-        diagnostics: string[];
-        committed: boolean;
-      };
-
-      try {
-        importResult = importTextIntoWorkspaceSafely(
-          workspace,
-          importer,
-          sourceText
+    if (wasSourceEdited) {
+      if (source === 'code') {
+        await convertArduinoEditorCode(
+          code,
+          arduinoCodeRevisionRef.current
         );
-      } finally {
-        syncingFromPythonRef.current = false;
-        syncingWorkspaceImportRef.current = false;
-      }
+      } else if (source === 'python' || source === 'micropython') {
+        const sourceText = source === 'python'
+          ? pythonDraftCodeRef.current
+          : microPythonDraftCodeRef.current;
+        const importer = source === 'python'
+          ? loadPythonIntoWorkspace
+          : loadMicroPythonIntoWorkspace;
 
-      if (importResult.committed) {
-        updateArduinoCode(
-          workspaceToArduino(workspace),
-          'generated'
-        );
-        if (source === 'python') {
-          updateMicroPythonCode(
-            workspaceToMicroPython(workspace)
+        syncingFromPythonRef.current = true;
+        syncingWorkspaceImportRef.current = true;
+
+        let importResult: {
+          diagnostics: string[];
+          committed: boolean;
+        };
+
+        try {
+          importResult = importTextIntoWorkspaceSafely(
+            workspace,
+            importer,
+            sourceText
           );
-        } else {
-          updatePythonCode(
-            workspaceToPython(workspace, { fqbn })
-          );
+        } finally {
+          syncingFromPythonRef.current = false;
+          syncingWorkspaceImportRef.current = false;
         }
-      }
 
-      setSyncNotes(
-        collectSyncNotes(importResult.diagnostics)
-      );
-      setLog(
-        importResult.committed
-          ? `Converted ${source === 'python' ? 'Python' : 'MicroPython'} through Blocks.`
-          : `Could not convert ${source === 'python' ? 'Python' : 'MicroPython'} into Blocks.`
-      );
+        if (importResult.committed) {
+          updateArduinoCode(
+            workspaceToArduino(workspace),
+            'generated'
+          );
+          if (source === 'python') {
+            updateMicroPythonCode(
+              workspaceToMicroPython(workspace)
+            );
+          } else {
+            updatePythonCode(
+              workspaceToPython(workspace, { fqbn })
+            );
+          }
+        }
+
+        setSyncNotes(
+          collectSyncNotes(importResult.diagnostics)
+        );
+        setLog(
+          importResult.committed
+            ? `Converted ${source === 'python' ? 'Python' : 'MicroPython'} through Blocks.`
+            : `Could not convert ${source === 'python' ? 'Python' : 'MicroPython'} into Blocks.`
+        );
+      }
     }
 
     if (
@@ -5186,7 +5308,6 @@ export default function App() {
       });
     }
 
-    lastEditedSourceRef.current = target;
     setActiveTab(target);
   }
 
@@ -5570,6 +5691,7 @@ export default function App() {
   function toggleBottomPanel(panel: 'serial' | 'console'): void {
     if (!bottomDockCollapsed && bottomPanel === panel) {
       setBottomDockCollapsed(true);
+      setBottomDockMaximized(false);
       return;
     }
     setBottomPanel(panel);
@@ -8834,10 +8956,18 @@ export default function App() {
 
   function resizeDockFromPointer(event: React.PointerEvent<HTMLDivElement>): void {
     if (bottomDockCollapsed) setBottomDockCollapsed(false);
+    if (bottomDockMaximized) setBottomDockMaximized(false);
     const startY = event.clientY;
     const startHeight = dockHeight;
     const onMove = (move: PointerEvent) => {
-      const value = Math.min(440, Math.max(130, startHeight + startY - move.clientY));
+      const deltaY = startY - move.clientY;
+      const proposed = startHeight + deltaY;
+      if (proposed < 65) {
+        setBottomDockCollapsed(true);
+        return;
+      }
+      if (bottomDockCollapsed) setBottomDockCollapsed(false);
+      const value = Math.min(520, Math.max(120, proposed));
       setDockHeight(value);
       try { window.localStorage.setItem('sb.layout.dock', String(value)); } catch { /* optional */ }
     };
@@ -12560,7 +12690,16 @@ export default function App() {
           <div className="layout-resizer sidebar-resizer" role="separator" aria-label="Resize left palette" aria-orientation="vertical" onPointerDown={resizeSidebarFromPointer} onDoubleClick={() => { setSidebarWidth(316); try { window.localStorage.setItem('sb.layout.sidebar', '316'); } catch { /* optional */ } }} />
         ) : null}
 
-        <div className="blocks-main" style={{ ['--dock-height' as string]: `${dockHeight}px` } as CSSProperties}>
+        <div
+          className={`blocks-main ${
+            bottomDockCollapsed
+              ? 'dock-collapsed'
+              : bottomDockMaximized
+                ? 'dock-maximized'
+                : 'dock-expanded'
+          }`}
+          style={{ ['--dock-height' as string]: `${dockHeight}px` } as CSSProperties}
+        >
 
       <section className="device-bar">
         <label>
@@ -13756,14 +13895,25 @@ export default function App() {
         className={`bottom-dock ${
           bottomDockCollapsed
             ? 'collapsed'
-            : ''
+            : bottomDockMaximized ? 'maximized' : ''
         }`}
       >
-        <div className="layout-resizer dock-resizer" role="separator" aria-label="Resize bottom panel" aria-orientation="horizontal" onPointerDown={resizeDockFromPointer} onDoubleClick={() => { setDockHeight(220); try { window.localStorage.setItem('sb.layout.dock', '220'); } catch { /* optional */ } }} />
-        <div className="bottom-dock-tabs">
+        <div className="layout-resizer dock-resizer" role="separator" aria-label="Resize bottom panel" aria-orientation="horizontal" onPointerDown={resizeDockFromPointer} onDoubleClick={() => { setDockHeight(220); setBottomDockMaximized(false); try { window.localStorage.setItem('sb.layout.dock', '220'); } catch { /* optional */ } }} />
+        <div
+          className="bottom-dock-tabs"
+          onDoubleClick={event => {
+            if ((event.target as HTMLElement).closest('button')) return;
+            if (bottomDockCollapsed) {
+              setBottomDockCollapsed(false);
+            } else {
+              setBottomDockCollapsed(true);
+              setBottomDockMaximized(false);
+            }
+          }}
+        >
           <button
             className={
-              bottomPanel === 'serial'
+              bottomPanel === 'serial' && !bottomDockCollapsed
                 ? 'dock-tab active'
                 : 'dock-tab'
             }
@@ -13782,7 +13932,7 @@ export default function App() {
 
           <button
             className={
-              bottomPanel === 'console'
+              bottomPanel === 'console' && !bottomDockCollapsed
                 ? 'dock-tab active'
                 : 'dock-tab'
             }
@@ -13799,8 +13949,32 @@ export default function App() {
                 <button className="dock-icon-button" aria-label="Copy output" title="Copy" onClick={() => void navigator.clipboard.writeText(log)}>⧉</button>
               </>
             )}
+            <button
+              className="dock-icon-button"
+              aria-label={bottomDockMaximized ? 'Restore panel height' : 'Maximize panel'}
+              title={bottomDockMaximized ? 'Restore panel height' : 'Maximize panel'}
+              onClick={e => {
+                e.stopPropagation();
+                if (bottomDockCollapsed) setBottomDockCollapsed(false);
+                setBottomDockMaximized(prev => !prev);
+              }}
+            >
+              {bottomDockMaximized ? '🗗' : '⛶'}
+            </button>
+            <button
+              className="dock-icon-button dock-chevron-button"
+              aria-label={bottomDockCollapsed ? 'Expand panel' : 'Collapse panel'}
+              title={bottomDockCollapsed ? 'Expand panel' : 'Collapse panel'}
+              onClick={e => {
+                e.stopPropagation();
+                if (bottomDockMaximized) setBottomDockMaximized(false);
+                setBottomDockCollapsed(prev => !prev);
+              }}
+            >
+              <span className="dock-chevron" aria-hidden="true">{bottomDockCollapsed ? '⌃' : '⌄'}</span>
+            </button>
           </div>
-          <span className="dock-chevron" aria-hidden="true">{bottomDockCollapsed ? '⌃' : '⌄'}</span>
+          {/* chevron moved inside button */}
         </div>
 
         {!bottomDockCollapsed ? (
